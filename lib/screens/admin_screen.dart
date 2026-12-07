@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -34,7 +35,11 @@ class _PassphraseScreenState extends State<_PassphraseScreen> {
 
   Future<void> _submit() async {
     setState(() => _busy = true);
-    final ok = await context.read<AdminAuth>().signIn(_controller.text);
+    // trim(): a password manager or a paste can add a trailing newline/space.
+    final ok = await context.read<AdminAuth>().signIn(_controller.text.trim());
+    // Tells the browser/password manager the login worked, so it offers to
+    // save the passphrase (and keeps it filled next time).
+    if (ok) TextInput.finishAutofillContext();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -52,14 +57,23 @@ class _PassphraseScreenState extends State<_PassphraseScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                controller: _controller,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: 'Phrase secrète',
-                  errorText: _failed ? 'Mauvaise phrase secrète (ou serveur injoignable).' : null,
+              // AutofillGroup + autofillHints is what makes Flutter web
+              // expose this as a real password field to the browser's
+              // autofill and to password managers (Bitwarden...) - same
+              // fix as Frawly/Imprimur's connect screen. Without both,
+              // Flutter's canvas-rendered field is invisible to them.
+              AutofillGroup(
+                child: TextField(
+                  controller: _controller,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  keyboardType: TextInputType.visiblePassword,
+                  decoration: InputDecoration(
+                    labelText: 'Phrase secrète',
+                    errorText: _failed ? 'Mauvaise phrase secrète (ou serveur injoignable).' : null,
+                  ),
+                  onSubmitted: (_) => _submit(),
                 ),
-                onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 16),
               FilledButton(onPressed: _busy ? null : _submit, child: const Text('Entrer')),
