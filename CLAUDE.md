@@ -80,7 +80,9 @@ GitHub Pages. See `lib/main.dart` for the route list.
 
 `lobby -> question -> reveal -> leaderboard -> question ... -> reveal -> podium`
 
-The host has one button ("Next", or the space bar). A question closes on
+The host has one button ("Next", or the space bar), and can start with no
+players at all (the game then runs on the TV on its timer; phones can join
+at any time). A question closes on
 its timer, as soon as every connected player has answered, or when the host
 skips. Points: 1000 for an instant right answer, sliding to 500 at the
 buzzer; 0 when wrong. Scores are only added when the question closes.

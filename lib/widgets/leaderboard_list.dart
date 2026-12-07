@@ -13,6 +13,10 @@ class LeaderboardList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = players.take(limit).toList();
+    // A game run on the TV alone (no phones joined).
+    if (top.isEmpty) {
+      return const Text('Aucun joueur sur téléphone', textAlign: TextAlign.center, style: TextStyle(fontSize: 24));
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

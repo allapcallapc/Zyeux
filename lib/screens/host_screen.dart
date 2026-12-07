@@ -89,23 +89,11 @@ class _HostScreenState extends State<HostScreen> {
               ),
               floatingActionButton: view == null || view.phase == Phase.podium
                   ? null
-                  : view.phase == Phase.lobby && view.players.isEmpty
-                      // A FloatingActionButton doesn't look disabled when
-                      // onPressed is null, so "Commencer" seemed broken
-                      // while nobody had joined. Say what it's waiting for.
-                      ? FloatingActionButton.extended(
-                          onPressed: null,
-                          backgroundColor: Colors.white12,
-                          foregroundColor: Colors.white70,
-                          elevation: 0,
-                          icon: const Icon(Icons.hourglass_empty),
-                          label: const Text('En attente de joueurs…'),
-                        )
-                      : FloatingActionButton.extended(
-                          onPressed: _next,
-                          icon: const Icon(Icons.arrow_forward),
-                          label: Text(_nextLabel(view)),
-                        ),
+                  : FloatingActionButton.extended(
+                      onPressed: _next,
+                      icon: const Icon(Icons.arrow_forward),
+                      label: Text(_nextLabel(view)),
+                    ),
             );
           },
         ),

@@ -119,8 +119,15 @@ describe("a full game", () => {
     expect(b.score).toBe(0);
   });
 
-  test("no question without players", () => {
-    expect(() => advance(game(), 0)).toThrow("at least one player");
+  test("can start with no players, who can still join later", () => {
+    const state = game();
+    advance(state, 0);
+    expect(state.phase).toBe("question");
+    // Nobody connected: the question waits for its timer, not for answers.
+    expect(everyoneAnswered(state, new Set())).toBe(false);
+    addPlayer(state, "Tard", { id: "t", token: "tt" });
+    submitAnswer(state, "t", 0, 1_000);
+    expect(everyoneAnswered(state, new Set(["t"]))).toBe(true);
   });
 
   test("too late after the buzzer", () => {

@@ -242,9 +242,8 @@ export function advance(state: GameState, now: number): void {
 }
 
 export function startQuestion(state: GameState, now: number): void {
-  if (Object.keys(state.players).length === 0) {
-    throw new GameError("Wait for at least one player.", "no_players");
-  }
+  // No player check: the host can run the game on the TV alone (people
+  // shout their answers), and phones can still join at any time.
   if (isLastQuestion(state)) {
     state.phase = "podium";
     return;
