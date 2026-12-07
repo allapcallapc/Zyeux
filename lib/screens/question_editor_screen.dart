@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../models/question.dart';
 import '../services/api.dart';
+import '../services/photo_prep.dart';
 import '../widgets/eye_photo.dart';
 
 /// Adds or edits one question: the eye photo, the right name, and up to 3
@@ -42,6 +43,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   );
   final _focusNodes = List.generate(_otherCount + 1, (_) => FocusNode());
   Uint8List? _newPhoto;
+  bool _preparing = false;
   bool _busy = false;
 
   bool get _isNew => widget.question == null;
@@ -61,10 +63,18 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   // TODO: crop to the eyes in-app (e.g. crop_your_image). For now, crop in
   // the phone's gallery first.
   Future<void> _pickPhoto() async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
+    // No maxWidth here: see prepareEyePhoto() for why we resize ourselves.
+    final file = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (mounted) setState(() => _newPhoto = bytes);
+    setState(() => _preparing = true);
+    try {
+      final bytes = await prepareEyePhoto(await file.readAsBytes());
+      if (mounted) setState(() => _newPhoto = bytes);
+    } catch (e) {
+      _showError(e);
+    } finally {
+      if (mounted) setState(() => _preparing = false);
+    }
   }
 
   void _showError(Object e) {
@@ -145,7 +155,9 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
                     border: Border.all(color: Colors.white38),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: _newPhoto != null
+                  child: _preparing
+                      ? const Center(child: CircularProgressIndicator())
+                      : _newPhoto != null
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(16),
                           child: Image.memory(_newPhoto!, fit: BoxFit.contain),
@@ -189,7 +201,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
               ],
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _busy ? null : _save,
+                onPressed: _busy || _preparing ? null : _save,
                 child: Text(_busy ? '...' : 'Enregistrer'),
               ),
             ],

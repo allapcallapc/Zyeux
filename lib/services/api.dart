@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -69,9 +70,20 @@ class Api {
     return true;
   }
 
-  Future<Question> uploadQuestionPhoto(int id, Uint8List bytes) async => Question.fromJson(_decode(
-      await _client.put(_uri('/questions/$id/photo'),
-          headers: {..._headers, 'Content-Type': 'application/octet-stream'}, body: bytes)));
+  /// Times out instead of hanging forever on a bad phone connection, so the
+  /// editor's Save always comes back with an answer.
+  Future<Question> uploadQuestionPhoto(int id, Uint8List bytes) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .put(_uri('/questions/$id/photo'),
+              headers: {..._headers, 'Content-Type': 'application/octet-stream'}, body: bytes)
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw ApiException("L'envoi de la photo a pris trop de temps. Réessaie.", 'timeout');
+    }
+    return Question.fromJson(_decode(response));
+  }
 
   Future<({String code, String hostKey, int questionCount})> createGame({
     int questionSeconds = 20,
