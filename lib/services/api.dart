@@ -57,8 +57,12 @@ class Api {
   Future<Person> addPerson(String name) async => Person.fromJson(_decode(
       await _client.post(_uri('/people'), headers: _headers, body: jsonEncode({'name': name}))));
 
-  Future<void> deletePerson(int id) async =>
-      _decode(await _client.delete(_uri('/people/$id'), headers: _headers));
+  /// Always true (it throws on failure) - a value so callers can tell
+  /// success from AdminScreen's _guard returning null.
+  Future<bool> deletePerson(int id) async {
+    _decode(await _client.delete(_uri('/people/$id'), headers: _headers));
+    return true;
+  }
 
   Future<Person> uploadPhoto(int id, Uint8List bytes) async => Person.fromJson(_decode(
       await _client.put(_uri('/people/$id/photo'),
@@ -73,7 +77,7 @@ class Api {
       headers: _headers,
       body: jsonEncode({
         'questionSeconds': questionSeconds,
-        if (questionCount != null) 'questionCount': questionCount,
+        'questionCount': ?questionCount,
       }),
     ));
     return (
