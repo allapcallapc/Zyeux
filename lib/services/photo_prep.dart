@@ -34,7 +34,11 @@ Future<FacePhoto> prepareFacePhoto(Uint8List bytes) async {
             : web.ImageBitmapOptions(),
       )
       .toDart;
-  return (bytes: await _encodeJpeg(bitmap, 0.9), width: bitmap.width, height: bitmap.height);
+  // Read the size first: _encodeJpeg closes the bitmap, and a closed
+  // bitmap reports 0 x 0.
+  final width = bitmap.width;
+  final height = bitmap.height;
+  return (bytes: await _encodeJpeg(bitmap, 0.9), width: width, height: height);
 }
 
 /// Cuts [rect] (fractions of the photo's size) out of [face] and returns it
