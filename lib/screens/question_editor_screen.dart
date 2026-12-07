@@ -50,6 +50,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   MemoryImage? _faceImage;
   Rect? _eyeRect;
   late double _eyeAngle = widget.question?.eyeAngle ?? 0;
+  late EyeShape _eyeShape = EyeShape.fromName(widget.question?.eyeShape);
   late ChristmasCharacter? _character = ChristmasCharacter.fromName(widget.question?.character);
 
   /// A new face photo was picked: upload it on save.
@@ -175,6 +176,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       ],
       eyeRect: _eyeRect,
       eyeAngle: _eyeAngle,
+      eyeShape: _eyeShape.name,
       character: _character?.name,
     );
     setState(() => _busy = true);
@@ -183,7 +185,12 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           ? await widget.api.addQuestion(input)
           : await widget.api.updateQuestion(widget.question!.id, input);
       if (_faceChanged) await widget.api.uploadFace(saved.id, _face!.bytes);
-      if (_cropChanged) await widget.api.uploadEyes(saved.id, await cropEyes(_face!, _eyeRect!, angleDegrees: _eyeAngle));
+      if (_cropChanged) await widget.api.uploadEyes(saved.id, await cropEyes(
+          _face!,
+          _eyeRect!,
+          angleDegrees: _eyeAngle,
+          circlesOnly: _eyeShape == EyeShape.circles,
+        ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       _showError(e);
@@ -308,11 +315,25 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         style: TextStyle(fontSize: 13, color: Colors.white70),
       ),
       const SizedBox(height: 8),
+      Center(
+        child: SegmentedButton<EyeShape>(
+          segments: [
+            for (final shape in EyeShape.values) ButtonSegment(value: shape, label: Text(shape.label)),
+          ],
+          selected: {_eyeShape},
+          onSelectionChanged: (selected) => setState(() {
+            _eyeShape = selected.first;
+            _cropChanged = true;
+          }),
+        ),
+      ),
+      const SizedBox(height: 8),
       EyeCropper(
         image: face,
         imageSize: size,
         rect: rect,
         angleDegrees: _eyeAngle,
+        shape: _eyeShape,
         onDragging: (dragging) => setState(() => _dragging = dragging),
         onChanged: (r) => setState(() {
           _eyeRect = r;
@@ -384,6 +405,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         child: Column(children: [
           CharacterFrame(
             character: preview,
+            shape: _eyeShape,
             eyes: face == null || rect == null || size == null
                 ? const Center(child: Icon(Icons.visibility, color: Colors.white54))
                 : CroppedImage(image: face, imageAspect: size.aspectRatio, rect: rect, angleDegrees: _eyeAngle),

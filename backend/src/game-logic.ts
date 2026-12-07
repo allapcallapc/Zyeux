@@ -27,6 +27,8 @@ export interface QuestionDef {
   faceKey?: string | null;
   /** Null: a random character, picked when the game is built. */
   character?: string | null;
+  /** "circles": one round hole per eye; anything else: one window. */
+  eyeShape?: string;
   answer: string;
   /** Other names to offer. Empty: picked at random from the names used in
    * the other questions. */
@@ -41,6 +43,7 @@ export interface Question {
   /** The full face - only ever sent at the reveal. */
   facePhotoId: string | null;
   character: Character;
+  eyeShape: "pill" | "circles";
   choices: string[];
   correctIndex: number;
 }
@@ -161,6 +164,7 @@ export function buildQuestions(
         photoId: photoIdFromKey(def.photoKey),
         facePhotoId: def.faceKey ? photoIdFromKey(def.faceKey) : null,
         character,
+        eyeShape: def.eyeShape === "circles" ? ("circles" as const) : ("pill" as const),
         choices,
         correctIndex: choices.indexOf(answer),
       };
@@ -347,6 +351,7 @@ interface QuestionView {
   count: number;
   photoId: string;
   character: Character;
+  eyeShape: "pill" | "circles";
   choices: string[];
   remainingMs: number;
 }
@@ -410,6 +415,7 @@ function questionView(state: GameState, question: Question, now: number): Questi
     count: state.questions.length,
     photoId: question.photoId,
     character: question.character,
+    eyeShape: question.eyeShape,
     choices: question.choices,
     // Relative, not a timestamp: phones' clocks don't agree with the
     // server's, but they all agree on "N ms from when this arrived".

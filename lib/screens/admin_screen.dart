@@ -232,6 +232,7 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
                                 ? const Icon(Icons.add_a_photo)
                                 : CharacterFrame(
                                     character: ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
+                                    shape: EyeShape.fromName(q.eyeShape),
                                     eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
                                   ),
                           ),

@@ -24,6 +24,33 @@ enum ChristmasCharacter {
       ChristmasCharacter.values.where((c) => c.name == name).firstOrNull;
 }
 
+/// How the eyes show through the character: one window over both eyes
+/// (with the bridge of the nose), or one round hole per eye.
+enum EyeShape {
+  pill('Ovale'),
+  circles('Deux ronds');
+
+  const EyeShape(this.label);
+
+  final String label;
+
+  static EyeShape fromName(String? name) =>
+      EyeShape.values.where((s) => s.name == name).firstOrNull ?? EyeShape.pill;
+
+  /// The holes, for an eye box of [size] at the origin. The two circles sit
+  /// at 1/4 and 3/4 of the width - the cropper shows the same circles, so
+  /// each eye is placed in its hole.
+  Path holes(Size size) => switch (this) {
+        EyeShape.pill => Path()
+          ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2))),
+        EyeShape.circles => Path()
+          ..addOval(Rect.fromCircle(center: Offset(size.width / 4, size.height / 2), radius: _circleRadius(size)))
+          ..addOval(Rect.fromCircle(center: Offset(size.width * 3 / 4, size.height / 2), radius: _circleRadius(size))),
+      };
+
+  static double _circleRadius(Size size) => math.min(size.height / 2, size.width * 0.24);
+}
+
 /// Width / height of the eye window - the eye cropper uses the same ratio so
 /// the crop fills the window exactly.
 const double kEyeAspect = 2.4;
@@ -38,9 +65,15 @@ const double _windowH = _windowW / kEyeAspect;
 /// through the eye window, between the character's back and front layers
 /// (so a hat brim or a nose can overlap the photo, like a cut-out).
 class CharacterFrame extends StatelessWidget {
-  const CharacterFrame({super.key, required this.character, required this.eyes});
+  const CharacterFrame({
+    super.key,
+    required this.character,
+    required this.eyes,
+    this.shape = EyeShape.pill,
+  });
 
   final ChristmasCharacter character;
+  final EyeShape shape;
 
   /// Fills the eye window (use BoxFit.cover for a photo).
   final Widget eyes;
@@ -53,16 +86,16 @@ class CharacterFrame extends StatelessWidget {
         final u = constraints.maxWidth / _gridW;
         final window = _windowRect(character).let((r) => Rect.fromLTWH(r.left * u, r.top * u, r.width * u, r.height * u));
         return Stack(children: [
-          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, front: false))),
+          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, front: false))),
           Positioned.fromRect(
             rect: window,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(window.height / 2),
+            child: ClipPath(
+              clipper: _HolesClipper(shape),
               child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
             ),
           ),
           Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _CharacterPainter(character, front: true))),
+            child: IgnorePointer(child: CustomPaint(painter: _CharacterPainter(character, shape, front: true))),
           ),
         ]);
       }),
@@ -125,10 +158,23 @@ extension<T> on T {
 // Simple original shapes in the 100 x 133 grid. `front: false` is drawn
 // under the eye photo, `front: true` over it.
 
+class _HolesClipper extends CustomClipper<Path> {
+  _HolesClipper(this.shape);
+
+  final EyeShape shape;
+
+  @override
+  Path getClip(Size size) => shape.holes(size);
+
+  @override
+  bool shouldReclip(_HolesClipper old) => old.shape != shape;
+}
+
 class _CharacterPainter extends CustomPainter {
-  _CharacterPainter(this.character, {required this.front});
+  _CharacterPainter(this.character, this.shape, {required this.front});
 
   final ChristmasCharacter character;
+  final EyeShape shape;
   final bool front;
 
   @override
@@ -152,8 +198,19 @@ class _CharacterPainter extends CustomPainter {
     }
   }
 
-  void _frame(_Draw d, Color color) =>
-      d.rrectStroke(_windowRect(character), _windowH / 2, color, 1.8);
+  void _frame(_Draw d, Color color) {
+    final window = _windowRect(character);
+    final holes = shape
+        .holes(Size(window.width * d.u, window.height * d.u))
+        .shift(Offset(window.left * d.u, window.top * d.u));
+    d.canvas.drawPath(
+      holes,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8 * d.u,
+    );
+  }
 
   // Snowman
   void _snowmanBack(_Draw d) {
@@ -359,7 +416,8 @@ class _CharacterPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CharacterPainter old) => old.character != character || old.front != front;
+  bool shouldRepaint(_CharacterPainter old) =>
+      old.character != character || old.shape != shape || old.front != front;
 }
 
 /// Draws in grid units (scaled by [u]).

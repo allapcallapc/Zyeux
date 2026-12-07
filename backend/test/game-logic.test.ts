@@ -24,6 +24,7 @@ const DEFS: QuestionDef[] = [
     answer: "Mamie",
     choices: [],
     character: "snowman",
+    eyeShape: "circles",
   },
   { photoKey: "eyes/00000000-0000-0000-0000-000000000002", answer: "Papi", choices: [] },
   { photoKey: "eyes/00000000-0000-0000-0000-000000000003", answer: "Mamie", choices: ["Rudolph", "Tante Lise", "mamie "] },
@@ -157,6 +158,8 @@ describe("characters", () => {
     const questions = buildQuestions(DEFS, {}, seeded());
     const q1 = questions.find((q) => q.photoId.endsWith("1"))!;
     expect(q1.character).toBe("snowman");
+    expect(q1.eyeShape).toBe("circles");
+    expect(questions.find((q) => q.photoId.endsWith("2"))!.eyeShape).toBe("pill");
     for (const q of questions) expect(CHARACTERS.includes(q.character)).toBe(true);
   });
 });

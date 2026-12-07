@@ -24,6 +24,8 @@ export interface EyeRect {
   /** Tilt of the box in degrees, clockwise, turning around its center
    * (for tilted heads). Missing = 0. */
   angle?: number;
+  /** "circles": one round hole per eye instead of one window. */
+  shape?: "circles";
 }
 
 /** A question as returned by the API. */

@@ -44,7 +44,16 @@ Future<FacePhoto> prepareFacePhoto(Uint8List bytes) async {
 /// Cuts [rect] (fractions of the photo's size), tilted by [angleDegrees]
 /// around its center, out of [face], straightened, as a JPEG: the eyes
 /// players see during a question.
-Future<Uint8List> cropEyes(FacePhoto face, Rect rect, {double angleDegrees = 0}) async {
+///
+/// With [circlesOnly], everything outside the two eye circles is painted
+/// black, so the uploaded image doesn't show the bridge of the nose either
+/// (see EyeShape.circles - same circle positions).
+Future<Uint8List> cropEyes(
+  FacePhoto face,
+  Rect rect, {
+  double angleDegrees = 0,
+  bool circlesOnly = false,
+}) async {
   final blob = web.Blob(<web.BlobPart>[face.bytes.toJS].toJS);
   final bitmap = await web.window.createImageBitmap(blob).toDart;
   final boxW = rect.width * face.width;
@@ -62,6 +71,18 @@ Future<Uint8List> cropEyes(FacePhoto face, Rect rect, {double angleDegrees = 0})
   context.translate(-rect.center.dx * face.width, -rect.center.dy * face.height);
   context.drawImage(bitmap, 0, 0);
   bitmap.close();
+  if (circlesOnly) {
+    context.resetTransform();
+    final radius = math.min(outH / 2, outW * 0.24);
+    context.globalCompositeOperation = 'destination-in';
+    context.beginPath();
+    context.arc(outW / 4, outH / 2, radius, 0, 2 * math.pi);
+    context.arc(outW * 3 / 4, outH / 2, radius, 0, 2 * math.pi);
+    context.fill();
+    context.globalCompositeOperation = 'destination-over';
+    context.fillStyle = 'black'.toJS;
+    context.fillRect(0, 0, outW, outH);
+  }
   final jpeg = await canvas.convertToBlob(web.ImageEncodeOptions(type: 'image/jpeg', quality: 0.88)).toDart;
   final buffer = await jpeg.arrayBuffer().toDart;
   return buffer.toDart.asUint8List();

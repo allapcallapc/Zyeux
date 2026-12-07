@@ -12,6 +12,7 @@ class Question {
     this.facePhotoId,
     this.eyeRect,
     this.eyeAngle = 0,
+    this.eyeShape,
     this.character,
   });
 
@@ -36,6 +37,9 @@ class Question {
   /// Tilt of the eye box, in degrees clockwise (for tilted heads).
   final double eyeAngle;
 
+  /// An EyeShape name: "pill" (one window) or "circles" (two round holes).
+  final String? eyeShape;
+
   /// A ChristmasCharacter name; null = a random one each game.
   final String? character;
 
@@ -59,10 +63,12 @@ class Question {
               (rect['h'] as num).toDouble(),
             ),
       eyeAngle: (rect?['angle'] as num?)?.toDouble() ?? 0,
+      eyeShape: rect?['shape'] as String?,
       character: json['character'] as String?,
     );
   }
 }
 
-Map<String, double>? eyeRectToJson(Rect? r, double angle) =>
-    r == null ? null : {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height, 'angle': angle};
+Map<String, Object>? eyeRectToJson(Rect? r, double angle, String shape) => r == null
+    ? null
+    : {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height, 'angle': angle, 'shape': shape};

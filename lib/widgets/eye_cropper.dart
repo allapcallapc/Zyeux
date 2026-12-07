@@ -16,6 +16,7 @@ class EyeCropper extends StatelessWidget {
     required this.rect,
     required this.onChanged,
     this.angleDegrees = 0,
+    this.shape = EyeShape.pill,
     this.onDragging,
   });
 
@@ -27,6 +28,7 @@ class EyeCropper extends StatelessWidget {
 
   /// Tilt of the box, degrees clockwise.
   final double angleDegrees;
+  final EyeShape shape;
   final ValueChanged<Rect> onChanged;
 
   /// True while a finger/mouse is on the photo - the editor stops scrolling
@@ -72,7 +74,7 @@ class EyeCropper extends StatelessWidget {
                     onChanged(clamp(rect.shift(Offset(d.delta.dx / size.width, d.delta.dy / size.height)))),
                 child: Stack(fit: StackFit.expand, children: [
                   Image(image: image, fit: BoxFit.fill),
-                  CustomPaint(painter: _CropOverlay(rect, angleDegrees)),
+                  CustomPaint(painter: _CropOverlay(rect, angleDegrees, shape)),
                 ]),
               ),
             );
@@ -84,21 +86,18 @@ class EyeCropper extends StatelessWidget {
 }
 
 class _CropOverlay extends CustomPainter {
-  _CropOverlay(this.rect, this.angleDegrees);
+  _CropOverlay(this.rect, this.angleDegrees, this.shape);
 
   final Rect rect;
   final double angleDegrees;
+  final EyeShape shape;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(rect.center.dx * size.width, rect.center.dy * size.height);
     final w = rect.width * size.width;
     final h = rect.height * size.height;
-    final window = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset.zero, width: w, height: h),
-        Radius.circular(h / 2),
-      ));
+    final window = shape.holes(Size(w, h)).shift(Offset(-w / 2, -h / 2));
     final placed = window.transform((Matrix4.identity()
           ..translate(center.dx, center.dy)
           ..rotateZ(angleDegrees * math.pi / 180))
@@ -117,5 +116,6 @@ class _CropOverlay extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CropOverlay old) => old.rect != rect || old.angleDegrees != angleDegrees;
+  bool shouldRepaint(_CropOverlay old) =>
+      old.rect != rect || old.angleDegrees != angleDegrees || old.shape != shape;
 }
