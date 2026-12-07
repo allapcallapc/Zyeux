@@ -13,15 +13,14 @@ import {
   scoreFor,
   submitAnswer,
   type GameState,
-  type QuizPerson,
+  type QuestionDef,
 } from "../src/game-logic";
 
-const PEOPLE: QuizPerson[] = [
-  { id: 1, name: "Alex", photoKey: "eyes/00000000-0000-0000-0000-000000000001" },
-  { id: 2, name: "Bea", photoKey: "eyes/00000000-0000-0000-0000-000000000002" },
-  { id: 3, name: "Cam", photoKey: null },
-  { id: 4, name: "Dom", photoKey: null },
-  { id: 5, name: "Eve", photoKey: null },
+const DEFS: QuestionDef[] = [
+  { photoKey: "eyes/00000000-0000-0000-0000-000000000001", answer: "Mamie", choices: [] },
+  { photoKey: "eyes/00000000-0000-0000-0000-000000000002", answer: "Papi", choices: [] },
+  { photoKey: "eyes/00000000-0000-0000-0000-000000000003", answer: "Mamie", choices: ["Rudolph", "Tante Lise", "mamie "] },
+  { photoKey: "eyes/00000000-0000-0000-0000-000000000004", answer: "Oncle Jo", choices: ["Cam", "Dom"] },
 ];
 
 function seeded(seed = 1) {
@@ -35,30 +34,43 @@ function game(): GameState {
   return newGame({
     code: "ABCD",
     hostKey: "host",
-    questions: buildQuestions(PEOPLE, {}, seeded()),
+    questions: buildQuestions(DEFS, { count: 2 }, seeded()),
     settings: { questionSeconds: 10 },
     now: 0,
   });
 }
 
 describe("buildQuestions", () => {
-  test("one question per guest with a photo, 4 choices including the right one", () => {
-    const questions = buildQuestions(PEOPLE, {}, seeded());
-    expect(questions).toHaveLength(2);
-    for (const q of questions) {
-      expect(q.choices).toHaveLength(4);
-      expect(q.choices[q.correctIndex].personId).toBe(q.personId);
-      expect(new Set(q.choices.map((c) => c.personId)).size).toBe(4);
-    }
+  const byPhoto = (qs: ReturnType<typeof buildQuestions>, n: number) =>
+    qs.find((q) => q.photoId.endsWith(String(n)))!;
+
+  test("one question per photo; the same person can be in several", () => {
+    const questions = buildQuestions(DEFS, {}, seeded());
+    expect(questions).toHaveLength(4);
+    for (const q of questions) expect(q.choices[q.correctIndex]).toBeTruthy();
+    expect(byPhoto(questions, 1).choices[byPhoto(questions, 1).correctIndex]).toBe("Mamie");
+    expect(byPhoto(questions, 3).choices[byPhoto(questions, 3).correctIndex]).toBe("Mamie");
   });
 
-  test("fewer guests than choices: every guest is a choice", () => {
-    const questions = buildQuestions(PEOPLE.slice(0, 3), {}, seeded());
-    expect(questions[0].choices).toHaveLength(3);
+  test("typed names are the choices, without repeating the answer", () => {
+    const q = byPhoto(buildQuestions(DEFS, {}, seeded()), 3);
+    expect([...q.choices].sort().join(",")).toBe("Mamie,Rudolph,Tante Lise");
+    const q4 = byPhoto(buildQuestions(DEFS, {}, seeded()), 4);
+    expect(q4.choices).toHaveLength(3);
   });
 
-  test("needs a photo", () => {
-    expect(() => buildQuestions(PEOPLE.slice(2))).toThrow(GameError);
+  test("no typed names: 4 random names from the other questions", () => {
+    const q = byPhoto(buildQuestions(DEFS, {}, seeded()), 1);
+    expect(q.choices).toHaveLength(4);
+    expect(new Set(q.choices.map((c) => c.toLowerCase())).size).toBe(4);
+  });
+
+  test("count limits the number of questions", () => {
+    expect(buildQuestions(DEFS, { count: 2 }, seeded())).toHaveLength(2);
+  });
+
+  test("needs something to choose from", () => {
+    expect(() => buildQuestions([{ photoKey: "eyes/x", answer: "Seul", choices: [] }])).toThrow(GameError);
   });
 });
 
@@ -82,8 +94,9 @@ describe("a full game", () => {
     advance(state, 1_000);
     expect(state.phase).toBe("question");
     const right = state.questions[0].correctIndex;
+    const wrong = (right + 1) % state.questions[0].choices.length;
     submitAnswer(state, "a", right, 1_000);
-    submitAnswer(state, "b", (right + 1) % 4, 2_000);
+    submitAnswer(state, "b", wrong, 2_000);
     expect(() => submitAnswer(state, "a", right, 2_000)).toThrow("already");
 
     // Scores stay hidden until the question closes.

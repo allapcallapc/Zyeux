@@ -18,7 +18,7 @@ void main() {
 ///   #/                 home: "Join" or "Host"
 ///   #/join/ABCD        join screen, code pre-filled (the TV's QR code)
 ///   #/play/ABCD        a player's phone during the game
-///   #/admin            host: passphrase, guest list, eye photos, new game
+///   #/admin            host: passphrase, questions (eye photos + names), new game
 ///   #/host/ABCD        the TV screen of a running game
 class ZyeuxApp extends StatelessWidget {
   const ZyeuxApp({super.key});

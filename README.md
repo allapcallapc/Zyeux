@@ -1,10 +1,10 @@
 # Zyeux 👀🎄
 
-*À qui sont ces yeux?* A Kahoot-style Christmas party game: the TV shows a
-guest's eyes, everyone guesses whose they are on their phone.
+*À qui sont ces yeux?* A Kahoot-style Christmas party game: the TV shows
+someone's eyes, everyone guesses whose they are on their phone.
 
 - `lib/` - Flutter **web** app: player phones, the TV host screen, the
-  admin screens (guest list + eye photos).
+  admin screens (questions: eye photo + right name + other names).
 - `backend/` - Cloudflare Worker (Hono) + D1 + R2 + a Durable Object per
   game. See [backend/README.md](backend/README.md).
 
@@ -29,8 +29,8 @@ To try with real phones on your Wi-Fi, run the backend with
 
 ## Party night
 
-1. Before: open `#/admin`, add every guest, upload a cropped photo of
-   each guest's eyes.
+1. Before: open `#/admin` and add questions: a cropped photo of someone's
+   eyes, the right name, and (optionally) up to 3 other names to offer.
 2. On the TV laptop: `#/admin` -> **Lancer**. The TV shows a QR code + code.
 3. Guests scan, type their name, play. Space bar = next.
 

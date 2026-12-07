@@ -3,7 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
 
-/// The host's passphrase for the admin screens (guest list, starting a
+/// The host's passphrase for the admin screens (questions, starting a
 /// game). Same single-shared-passphrase model as Frawly/Imprimur, but
 /// players never need it.
 class AdminAuth with ChangeNotifier {

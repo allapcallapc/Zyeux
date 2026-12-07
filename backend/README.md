@@ -4,7 +4,7 @@ Cloudflare Worker (Hono) with three bindings:
 
 | Binding      | What                                   | Why                                              |
 |--------------|----------------------------------------|--------------------------------------------------|
-| `DB` (D1)    | `people` table: the guest list         | Survives between games; edited before the party  |
+| `DB` (D1)    | `questions` table: photo + right name + other names | Survives between games; edited before the party |
 | `PHOTOS` (R2)| The eye photos                         | Same pattern as Imprimur's frame photos          |
 | `GAME_ROOMS` (Durable Object) | One `GameRoom` per game code | Live game state + WebSockets to every screen |
 
@@ -19,7 +19,7 @@ Public (players' phones, no passphrase):
 Admin (`Authorization: Bearer <API_PASSPHRASE>`):
 
 - `GET /health`
-- `GET/POST /people`, `PATCH/DELETE /people/:id`, `PUT /people/:id/photo`
+- `GET/POST /questions` `{answer, choices?}`, `PATCH/DELETE /questions/:id`, `PUT /questions/:id/photo`
 - `POST /games` `{questionSeconds?, questionCount?}` -> `{code, hostKey, questionCount}`
 
 ## WebSocket protocol

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
-import { buildQuestions, GameError, photoIdFromKey } from "./game-logic";
-import type { Bindings, Person, PersonRow } from "./types";
+import { buildQuestions, GameError, MAX_CHOICES, normalizeName, photoIdFromKey, sameName } from "./game-logic";
+import type { Bindings, Question, QuestionRow } from "./types";
 
 export { GameRoom } from "./game-room";
 
@@ -12,7 +12,7 @@ const MAX_QUESTION_SECONDS = 120;
 // No I or O: they read like 1 and 0 on a TV across the room.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
-const PERSON_COLUMNS = "id, name, photo_key, photo_content_type";
+const QUESTION_COLUMNS = "id, answer, choices, photo_key, photo_content_type";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -68,55 +68,49 @@ admin.use("*", requirePassphrase);
 
 admin.get("/health", (c) => c.json({ ok: true, app: "zyeux" }));
 
-admin.get("/people", async (c) => {
+admin.get("/questions", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `select ${PERSON_COLUMNS} from people order by name`,
-  ).all<PersonRow>();
-  return c.json(results.map(toPerson));
+    `select ${QUESTION_COLUMNS} from questions order by id`,
+  ).all<QuestionRow>();
+  return c.json(results.map(toQuestion));
 });
 
-admin.post("/people", async (c) => {
-  const name = cleanName((await c.req.json().catch(() => null))?.name);
-  if (!name) return c.json({ error: "Name must not be empty.", code: "name_empty" }, 400);
-  try {
-    const row = await c.env.DB.prepare(
-      `insert into people (name) values (?) returning ${PERSON_COLUMNS}`,
-    )
-      .bind(name)
-      .first<PersonRow>();
-    return c.json(toPerson(row!), 201);
-  } catch (e) {
-    if (String(e).includes("UNIQUE constraint failed")) {
-      return c.json({ error: `"${name}" is already a guest.`, code: "name_taken" }, 409);
-    }
-    throw e;
-  }
-});
-
-admin.patch("/people/:id", async (c) => {
-  const name = cleanName((await c.req.json().catch(() => null))?.name);
-  if (!name) return c.json({ error: "Name must not be empty.", code: "name_empty" }, 400);
+// Body: {answer, choices?}. The photo is uploaded separately (PUT
+// /questions/:id/photo), right after.
+admin.post("/questions", async (c) => {
+  const parsed = parseQuestionBody(await c.req.json().catch(() => null));
+  if ("error" in parsed) return c.json(parsed, 400);
   const row = await c.env.DB.prepare(
-    `update people set name = ? where id = ? returning ${PERSON_COLUMNS}`,
+    `insert into questions (answer, choices) values (?, ?) returning ${QUESTION_COLUMNS}`,
   )
-    .bind(name, Number(c.req.param("id")))
-    .first<PersonRow>();
-  if (!row) return c.json({ error: "Guest not found.", code: "person_not_found" }, 404);
-  return c.json(toPerson(row));
+    .bind(parsed.answer, JSON.stringify(parsed.choices))
+    .first<QuestionRow>();
+  return c.json(toQuestion(row!), 201);
 });
 
-admin.delete("/people/:id", async (c) => {
-  const row = await c.env.DB.prepare("delete from people where id = ? returning photo_key")
+admin.patch("/questions/:id", async (c) => {
+  const parsed = parseQuestionBody(await c.req.json().catch(() => null));
+  if ("error" in parsed) return c.json(parsed, 400);
+  const row = await c.env.DB.prepare(
+    `update questions set answer = ?, choices = ? where id = ? returning ${QUESTION_COLUMNS}`,
+  )
+    .bind(parsed.answer, JSON.stringify(parsed.choices), Number(c.req.param("id")))
+    .first<QuestionRow>();
+  if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
+  return c.json(toQuestion(row));
+});
+
+admin.delete("/questions/:id", async (c) => {
+  const row = await c.env.DB.prepare("delete from questions where id = ? returning photo_key")
     .bind(Number(c.req.param("id")))
     .first<{ photo_key: string | null }>();
-  if (!row) return c.json({ error: "Guest not found.", code: "person_not_found" }, 404);
+  if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
   if (row.photo_key) c.executionCtx.waitUntil(c.env.PHOTOS.delete(row.photo_key));
   return c.body(null, 204);
 });
 
-// The body is the image file itself (JPEG/PNG/WebP), cropped to the eyes
-// by the app before upload.
-admin.put("/people/:id/photo", async (c) => {
+// The body is the image file itself (JPEG/PNG/WebP).
+admin.put("/questions/:id/photo", async (c) => {
   const id = Number(c.req.param("id"));
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.length === 0) return c.json({ error: "The photo is empty.", code: "photo_empty" }, 400);
@@ -127,23 +121,23 @@ admin.put("/people/:id/photo", async (c) => {
   if (!contentType) {
     return c.json({ error: "Use a JPEG, PNG or WebP image.", code: "photo_unsupported" }, 400);
   }
-  const current = await c.env.DB.prepare("select photo_key from people where id = ?")
+  const current = await c.env.DB.prepare("select photo_key from questions where id = ?")
     .bind(id)
     .first<{ photo_key: string | null }>();
-  if (!current) return c.json({ error: "Guest not found.", code: "person_not_found" }, 404);
+  if (!current) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
 
   const key = `eyes/${crypto.randomUUID()}`;
   await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
   const row = await c.env.DB.prepare(
-    `update people set photo_key = ?, photo_content_type = ? where id = ? returning ${PERSON_COLUMNS}`,
+    `update questions set photo_key = ?, photo_content_type = ? where id = ? returning ${QUESTION_COLUMNS}`,
   )
     .bind(key, contentType, id)
-    .first<PersonRow>();
+    .first<QuestionRow>();
   if (current.photo_key) c.executionCtx.waitUntil(c.env.PHOTOS.delete(current.photo_key));
-  return c.json(toPerson(row!));
+  return c.json(toQuestion(row!));
 });
 
-// Starts a new game from the current guest list. Returns the join code
+// Starts a new game from the questions that have a photo. Returns the join code
 // (shown on the TV) and the hostKey the host screen connects with.
 admin.post("/games", async (c) => {
   const body = (await c.req.json().catch(() => null)) ?? {};
@@ -153,11 +147,13 @@ admin.post("/games", async (c) => {
   }
   const count = body.questionCount === undefined ? undefined : Number(body.questionCount);
 
-  const { results } = await c.env.DB.prepare(`select ${PERSON_COLUMNS} from people`).all<PersonRow>();
+  const { results } = await c.env.DB.prepare(
+    `select ${QUESTION_COLUMNS} from questions where photo_key is not null`,
+  ).all<QuestionRow>();
   let questions;
   try {
     questions = buildQuestions(
-      results.map((r) => ({ id: r.id, name: r.name, photoKey: r.photo_key })),
+      results.map((r) => ({ photoKey: r.photo_key!, answer: r.answer, choices: parseChoices(r.choices) })),
       { count },
     );
   } catch (e) {
@@ -180,16 +176,46 @@ app.route("/", admin);
 
 // --- helpers --------------------------------------------------------------
 
-function toPerson(row: PersonRow): Person {
+function toQuestion(row: QuestionRow): Question {
   return {
     id: row.id,
-    name: row.name,
+    answer: row.answer,
+    choices: parseChoices(row.choices),
     photoId: row.photo_key ? photoIdFromKey(row.photo_key) : null,
   };
 }
 
+function parseChoices(raw: string): string[] {
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** {answer, choices?} -> cleaned names, or an error body. */
+function parseQuestionBody(
+  body: unknown,
+): { answer: string; choices: string[] } | { error: string; code: string } {
+  const b = (body ?? {}) as { answer?: unknown; choices?: unknown };
+  const answer = cleanName(b.answer);
+  if (!answer) return { error: "The right name must not be empty.", code: "answer_empty" };
+  if (b.choices !== undefined && (!Array.isArray(b.choices) || !b.choices.every((v) => typeof v === "string"))) {
+    return { error: "choices must be a list of names.", code: "bad_choices" };
+  }
+  const choices: string[] = [];
+  for (const name of ((b.choices as string[] | undefined) ?? []).map(cleanName)) {
+    if (name && !sameName(name, answer) && !choices.some((n) => sameName(n, name))) choices.push(name);
+  }
+  if (choices.length > MAX_CHOICES - 1) {
+    return { error: `At most ${MAX_CHOICES - 1} other names.`, code: "too_many_choices" };
+  }
+  return { answer, choices };
+}
+
 function cleanName(raw: unknown): string {
-  return typeof raw === "string" ? raw.trim().replace(/\s+/g, " ").slice(0, 40) : "";
+  return typeof raw === "string" ? normalizeName(raw).slice(0, 40) : "";
 }
 
 function normalizeCode(raw: string): string | null {

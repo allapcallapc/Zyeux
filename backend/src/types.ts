@@ -1,24 +1,30 @@
 import type { GameRoom } from "./game-room";
 
-/** A guest as stored in D1 (snake_case columns). */
-export interface PersonRow {
+/** A question as stored in D1 (snake_case columns). */
+export interface QuestionRow {
   id: number;
-  name: string;
+  answer: string;
+  /** JSON array of names. */
+  choices: string;
   photo_key: string | null;
   photo_content_type: string | null;
 }
 
-/** A guest as returned by the API. */
-export interface Person {
+/** A question as returned by the API. */
+export interface Question {
   id: number;
-  name: string;
+  /** The right name. */
+  answer: string;
+  /** The other names offered (never the answer, at most 3). Empty: picked
+   * at random from the other questions' names when a game starts. */
+  choices: string[];
   /** The eye photo, at GET /photos/:photoId - null until one is uploaded. */
   photoId: string | null;
 }
 
 export interface Bindings {
   DB: D1Database;
-  // The eye photos (see migrations/0001_initial_schema.sql).
+  // The eye photos (see migrations/0002_questions.sql).
   PHOTOS: R2Bucket;
   // One Durable Object per game in progress (see src/game-room.ts).
   GAME_ROOMS: DurableObjectNamespace<GameRoom>;

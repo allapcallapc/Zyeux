@@ -6,24 +6,21 @@
 
 export type Phase = "lobby" | "question" | "reveal" | "leaderboard" | "podium";
 
-/** A guest as the quiz sees them: everyone can be an answer choice, only
- * people with an eye photo can be a question. */
-export interface QuizPerson {
-  id: number;
-  name: string;
-  photoKey: string | null;
+/** A question as the admin defined it (see migrations/0002_questions.sql). */
+export interface QuestionDef {
+  photoKey: string;
+  answer: string;
+  /** Other names to offer. Empty: picked at random from the names used in
+   * the other questions. */
+  choices: string[];
 }
 
-export interface Choice {
-  personId: number;
-  name: string;
-}
-
+/** A question as played: the order of [choices] is the order of the
+ * colored buttons. */
 export interface Question {
-  personId: number;
   /** The R2 object id of the eye photo, served at GET /photos/:photoId. */
   photoId: string;
-  choices: Choice[];
+  choices: string[];
   correctIndex: number;
 }
 
@@ -69,6 +66,8 @@ export const MAX_PLAYERS = 100;
 export const MAX_NAME_LENGTH = 20;
 export const MAX_POINTS = 1000;
 export const DEFAULT_CHOICES = 4;
+/** Four colored answer buttons, Kahoot-style. */
+export const MAX_CHOICES = 4;
 export const DEFAULT_QUESTION_SECONDS = 20;
 
 export class GameError extends Error {
@@ -91,35 +90,66 @@ export function shuffle<T>(items: readonly T[], random: () => number = Math.rand
   return copy;
 }
 
-/** One question per guest with a photo (or [count] of them, picked at
- * random), each with the right name plus random other guests' names. */
+/** Names compare case- and space-insensitively: "Mamie" = "mamie ". */
+export function sameName(a: string, b: string): boolean {
+  return normalizeName(a).toLowerCase() === normalizeName(b).toLowerCase();
+}
+
+export function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+/** Every distinct name used across [defs] (answers and choices). */
+export function namePool(defs: readonly QuestionDef[]): string[] {
+  const pool: string[] = [];
+  for (const name of defs.flatMap((d) => [d.answer, ...d.choices])) {
+    const clean = normalizeName(name);
+    if (clean && !pool.some((n) => sameName(n, clean))) pool.push(clean);
+  }
+  return pool;
+}
+
+/** The game's questions, in random order (or [count] of them): each with
+ * its right name plus the names the admin typed for it, or - when it has
+ * none - random names from the other questions. Choices are shuffled. */
 export function buildQuestions(
-  people: readonly QuizPerson[],
+  defs: readonly QuestionDef[],
   options: { count?: number; choiceCount?: number } = {},
   random: () => number = Math.random,
 ): Question[] {
-  const withPhotos = people.filter((p) => p.photoKey);
-  if (withPhotos.length < 1 || people.length < 2) {
+  const pool = namePool(defs);
+  const choiceCount = Math.min(options.choiceCount ?? DEFAULT_CHOICES, MAX_CHOICES);
+  const questions = shuffle(defs, random)
+    .map((def) => {
+      const answer = normalizeName(def.answer);
+      const typed: string[] = [];
+      for (const name of def.choices.map(normalizeName)) {
+        if (name && !sameName(name, answer) && !typed.some((n) => sameName(n, name))) typed.push(name);
+      }
+      const others = typed.length
+        ? typed.slice(0, MAX_CHOICES - 1)
+        : shuffle(
+            pool.filter((n) => !sameName(n, answer)),
+            random,
+          ).slice(0, choiceCount - 1);
+      const choices = shuffle([answer, ...others], random);
+      return {
+        photoId: photoIdFromKey(def.photoKey),
+        choices,
+        correctIndex: choices.indexOf(answer),
+      };
+    })
+    // A question with nothing to choose from (no typed names, and no other
+    // names anywhere) can't be played.
+    .filter((q) => q.choices.length >= 2)
+    .slice(0, options.count);
+  if (questions.length === 0) {
     throw new GameError(
-      "A game needs at least 2 guests, one of them with an eye photo.",
-      "not_enough_people",
+      "A game needs at least one question with a photo and at least 2 names to choose from.",
+      "not_enough_questions",
     );
   }
-  const choiceCount = Math.min(options.choiceCount ?? DEFAULT_CHOICES, people.length);
-  const subjects = shuffle(withPhotos, random).slice(0, options.count ?? withPhotos.length);
-  return subjects.map((subject) => {
-    const others = shuffle(
-      people.filter((p) => p.id !== subject.id),
-      random,
-    ).slice(0, choiceCount - 1);
-    const choices = shuffle([subject, ...others], random);
-    return {
-      personId: subject.id,
-      photoId: photoIdFromKey(subject.photoKey!),
-      choices: choices.map((p) => ({ personId: p.id, name: p.name })),
-      correctIndex: choices.findIndex((p) => p.id === subject.id),
-    };
-  });
+  return questions;
 }
 
 /** R2 keys are "eyes/<uuid>"; URLs only carry the uuid. */
@@ -351,7 +381,7 @@ function questionView(state: GameState, question: Question, now: number): Questi
     number: state.questionIndex + 1,
     count: state.questions.length,
     photoId: question.photoId,
-    choices: question.choices.map((c) => c.name),
+    choices: question.choices,
     // Relative, not a timestamp: phones' clocks don't agree with the
     // server's, but they all agree on "N ms from when this arrived".
     remainingMs:

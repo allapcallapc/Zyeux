@@ -5,8 +5,15 @@ Guidance for Claude Code when working in this repository.
 ## What this is
 
 Zyeux: a Kahoot-style party game for Christmas. The TV shows a close-up of
-one guest's eyes; everyone answers "whose eyes are these?" on their phone
-from 4 names. Fast right answers score more; leaderboard between questions,
+someone's eyes; everyone answers "whose eyes are these?" on their phone
+from up to 4 names.
+
+The admin defines **questions**, not a guest list: each question is an eye
+photo + the right name + up to 3 other names to offer (typed freely, with
+suggestions from the other questions). A question with no other names gets
+random ones from the names used in the other questions. The person in a
+photo doesn't have to be at the party, and can be in several questions.
+Players are separate: they just type a name when they join a game. Fast right answers score more; leaderboard between questions,
 podium at the end.
 
 Built on the same stack as Frawly/Imprimur (Flutter + Hono Worker + D1 +
@@ -18,7 +25,7 @@ R2), with three deliberate differences:
    `production` env. PRs deploy to `/pr-<n>/` + the Worker's `staging` env.
 3. **Real-time.** A game in progress lives in a Durable Object
    (`backend/src/game-room.ts`), one per game code, with a WebSocket to
-   every screen. D1 only holds the guest list.
+   every screen. D1 only holds the questions.
 
 PR titles still use Conventional Commits (`feat:`, `fix:`...), for a
 readable history - there's just no version bump attached.
@@ -26,7 +33,7 @@ readable history - there's just no version bump attached.
 ## Architecture
 
 ```
- Phones (players) ─┐                       ┌─ D1: people (guest list)
+ Phones (players) ─┐                       ┌─ D1: questions
                    ├─ WebSocket ─ Worker ──┼─ R2: eye photos
  TV (host) ────────┘   + REST     (Hono)   └─ Durable Object GameRoom (1 per code)
 ```
@@ -53,7 +60,7 @@ and never put `hostKey` or another player's `token` in any view (tested).
 
 ### Auth model
 
-- **Host/admin** (guest list, photos, starting a game): the single shared
+- **Host/admin** (questions, photos, starting a game): the single shared
   passphrase (`API_PASSPHRASE` Wrangler secret), as in Frawly/Imprimur.
 - **The TV** connects with the random `hostKey` that `POST /games` returns
   (kept in the browser's storage under `zyeux_host_key_<code>`), so the
@@ -80,7 +87,7 @@ buzzer; 0 when wrong. Scores are only added when the question closes.
 
 ## Ideas not built yet
 
-- Crop to the eyes in the admin screen before upload (today: crop first).
+- Crop to the eyes in the question editor before upload (today: crop first).
 - Sound effects / music on the TV.
 - Streak bonus points (streaks are already tracked).
 - "Whose eyes?" reveal of the full face photo after each question.

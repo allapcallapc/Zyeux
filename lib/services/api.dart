@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../config/backend_config.dart';
-import '../models/person.dart';
+import '../models/question.dart';
 
 class ApiException implements Exception {
   ApiException(this.message, [this.code]);
@@ -49,23 +49,28 @@ class Api {
     }
   }
 
-  Future<List<Person>> people() async {
-    final body = _decode(await _client.get(_uri('/people'), headers: _headers));
-    return (body as List).map((p) => Person.fromJson(p as Map<String, dynamic>)).toList();
+  Future<List<Question>> questions() async {
+    final body = _decode(await _client.get(_uri('/questions'), headers: _headers));
+    return (body as List).map((q) => Question.fromJson(q as Map<String, dynamic>)).toList();
   }
 
-  Future<Person> addPerson(String name) async => Person.fromJson(_decode(
-      await _client.post(_uri('/people'), headers: _headers, body: jsonEncode({'name': name}))));
+  Future<Question> addQuestion({required String answer, required List<String> choices}) async =>
+      Question.fromJson(_decode(await _client.post(_uri('/questions'),
+          headers: _headers, body: jsonEncode({'answer': answer, 'choices': choices}))));
+
+  Future<Question> updateQuestion(int id, {required String answer, required List<String> choices}) async =>
+      Question.fromJson(_decode(await _client.patch(_uri('/questions/$id'),
+          headers: _headers, body: jsonEncode({'answer': answer, 'choices': choices}))));
 
   /// Always true (it throws on failure) - a value so callers can tell
-  /// success from AdminScreen's _guard returning null.
-  Future<bool> deletePerson(int id) async {
-    _decode(await _client.delete(_uri('/people/$id'), headers: _headers));
+  /// success from a null "it failed" result.
+  Future<bool> deleteQuestion(int id) async {
+    _decode(await _client.delete(_uri('/questions/$id'), headers: _headers));
     return true;
   }
 
-  Future<Person> uploadPhoto(int id, Uint8List bytes) async => Person.fromJson(_decode(
-      await _client.put(_uri('/people/$id/photo'),
+  Future<Question> uploadQuestionPhoto(int id, Uint8List bytes) async => Question.fromJson(_decode(
+      await _client.put(_uri('/questions/$id/photo'),
           headers: {..._headers, 'Content-Type': 'application/octet-stream'}, body: bytes)));
 
   Future<({String code, String hostKey, int questionCount})> createGame({

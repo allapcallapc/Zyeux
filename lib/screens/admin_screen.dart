@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:web/web.dart' as web;
 
-import '../models/person.dart';
+import '../models/question.dart';
 import '../services/admin_auth.dart';
 import '../services/api.dart';
 import '../widgets/eye_photo.dart';
+import 'question_editor_screen.dart';
 
-/// The host's setup, before the party: the guest list, each guest's eye
-/// photo, and the "Start a game" button. Behind the passphrase.
+/// The host's setup, before the party: the questions (an eye photo, the
+/// right name, the other names to offer) and the "Start a game" button.
+/// Behind the passphrase.
 class AdminScreen extends StatelessWidget {
   const AdminScreen({super.key});
 
@@ -17,7 +18,7 @@ class AdminScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AdminAuth>();
     if (auth.isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    return auth.isSignedIn ? const _GuestsScreen() : const _PassphraseScreen();
+    return auth.isSignedIn ? const _QuestionsScreen() : const _PassphraseScreen();
   }
 }
 
@@ -127,16 +128,15 @@ class _PassphraseInput extends StatelessWidget {
   }
 }
 
-class _GuestsScreen extends StatefulWidget {
-  const _GuestsScreen();
+class _QuestionsScreen extends StatefulWidget {
+  const _QuestionsScreen();
 
   @override
-  State<_GuestsScreen> createState() => _GuestsScreenState();
+  State<_QuestionsScreen> createState() => _QuestionsScreenState();
 }
 
-class _GuestsScreenState extends State<_GuestsScreen> {
-  final _newName = TextEditingController();
-  List<Person>? _people;
+class _QuestionsScreenState extends State<_QuestionsScreen> {
+  List<Question>? _questions;
   int _questionSeconds = 20;
 
   Api get _api => context.read<AdminAuth>().api;
@@ -148,66 +148,60 @@ class _GuestsScreenState extends State<_GuestsScreen> {
   }
 
   Future<void> _reload() async {
-    final people = await _guard(() => _api.people());
-    if (people != null && mounted) setState(() => _people = people);
-  }
-
-  /// Runs [action], showing any API error in a snackbar.
-  Future<T?> _guard<T>(Future<T> Function() action) async {
     try {
-      return await action();
+      final questions = await _api.questions();
+      if (mounted) setState(() => _questions = questions);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-      return null;
+      _showError(e);
     }
   }
 
-  Future<void> _add() async {
-    final name = _newName.text.trim();
-    if (name.isEmpty) return;
-    if (await _guard(() => _api.addPerson(name)) != null) {
-      _newName.clear();
-      _reload();
-    }
+  void _showError(Object e) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
   }
 
-  // TODO: crop to the eyes in-app (e.g. crop_your_image) before upload. For
-  // now, crop on the phone's gallery first.
-  Future<void> _pickPhoto(Person person) async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (await _guard(() => _api.uploadPhoto(person.id, bytes)) != null) _reload();
-  }
-
-  Future<void> _delete(Person person) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Retirer ${person.name}?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Retirer')),
-        ],
+  Future<void> _edit([Question? question]) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuestionEditorScreen(
+          api: _api,
+          question: question,
+          knownNames: _knownNames(),
+        ),
       ),
     );
-    if (ok == true && await _guard(() => _api.deletePerson(person.id)) != null) _reload();
+    if (changed == true) _reload();
+  }
+
+  /// Every name used so far, for the editor's suggestions.
+  List<String> _knownNames() {
+    final names = <String>{};
+    for (final q in _questions ?? const <Question>[]) {
+      names.add(q.answer);
+      names.addAll(q.choices);
+    }
+    return names.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
   Future<void> _startGame() async {
-    final game = await _guard(() => _api.createGame(questionSeconds: _questionSeconds));
-    if (game == null || !mounted) return;
-    await context.read<AdminAuth>().saveHostKey(game.code, game.hostKey);
-    if (mounted) Navigator.pushNamed(context, '/host/${game.code}');
+    try {
+      final game = await _api.createGame(questionSeconds: _questionSeconds);
+      if (!mounted) return;
+      await context.read<AdminAuth>().saveHostKey(game.code, game.hostKey);
+      if (mounted) Navigator.pushNamed(context, '/host/${game.code}');
+    } catch (e) {
+      _showError(e);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final people = _people;
-    final withPhoto = people?.where((p) => p.hasPhoto).length ?? 0;
+    final questions = _questions;
+    final playable = questions?.where((q) => q.hasPhoto).length ?? 0;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Invités'),
+        title: const Text('Questions'),
         actions: [
           IconButton(
             tooltip: 'Se déconnecter',
@@ -216,38 +210,35 @@ class _GuestsScreenState extends State<_GuestsScreen> {
           ),
         ],
       ),
-      body: people == null
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: questions == null ? null : () => _edit(),
+        icon: const Icon(Icons.add),
+        label: const Text('Question'),
+      ),
+      body: questions == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _newName,
-                      decoration: const InputDecoration(labelText: 'Ajouter un invité'),
-                      onSubmitted: (_) => _add(),
-                    ),
-                  ),
-                  IconButton(icon: const Icon(Icons.add), onPressed: _add),
-                ]),
-                const SizedBox(height: 8),
-                for (final person in people)
-                  ListTile(
-                    leading: SizedBox(
-                      width: 96,
-                      height: 48,
-                      child: person.photoId == null
-                          ? const Icon(Icons.add_a_photo)
-                          : EyePhoto(photoId: person.photoId!, radius: 8),
-                    ),
-                    title: Text(person.name),
-                    subtitle: Text(person.hasPhoto ? 'Yeux ✔' : 'Pas encore de photo'),
-                    onTap: () => _pickPhoto(person),
-                    trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _delete(person)),
-                  ),
-              ],
-            ),
+          : questions.isEmpty
+              ? const Center(child: Text('Aucune question. Ajoute une photo d\'yeux avec « + Question ».'))
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                  children: [
+                    for (final q in questions)
+                      Card(
+                        child: ListTile(
+                          leading: SizedBox(
+                            width: 96,
+                            height: 48,
+                            child: q.photoId == null
+                                ? const Icon(Icons.add_a_photo)
+                                : EyePhoto(photoId: q.photoId!, radius: 8),
+                          ),
+                          title: Text(q.answer),
+                          subtitle: Text(q.choices.isEmpty ? 'Autres choix : au hasard' : 'Autres choix : ${q.choices.join(', ')}'),
+                          onTap: () => _edit(q),
+                        ),
+                      ),
+                  ],
+                ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -261,8 +252,8 @@ class _GuestsScreenState extends State<_GuestsScreen> {
             Expanded(
               child: FilledButton.icon(
                 icon: const Icon(Icons.play_arrow),
-                label: Text('Lancer ($withPhoto questions)'),
-                onPressed: withPhoto == 0 || people!.length < 2 ? null : _startGame,
+                label: Text('Lancer ($playable questions)'),
+                onPressed: playable == 0 ? null : _startGame,
               ),
             ),
           ]),
