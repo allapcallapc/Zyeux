@@ -30,6 +30,13 @@ class _PassphraseScreen extends StatefulWidget {
 
 class _PassphraseScreenState extends State<_PassphraseScreen> {
   web.HTMLInputElement? _input;
+  // Built once and reused as the same instance, so setState() (busy, error
+  // message) never rebuilds the platform view - rebuilding it showed
+  // Flutter's gray error box in its place.
+  late final Widget _inputView = _PassphraseInput(
+    onCreated: (input) => _input = input,
+    onEnter: _submit,
+  );
   bool _busy = false;
   bool _failed = false;
 
@@ -57,13 +64,7 @@ class _PassphraseScreenState extends State<_PassphraseScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text('Phrase secrète'),
               const SizedBox(height: 8),
-              SizedBox(
-                height: 52,
-                child: _PassphraseInput(
-                  onCreated: (input) => _input = input,
-                  onEnter: _submit,
-                ),
-              ),
+              SizedBox(height: 52, child: _inputView),
               if (_failed)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
