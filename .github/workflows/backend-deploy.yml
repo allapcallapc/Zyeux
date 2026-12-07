@@ -1,0 +1,65 @@
+name: Backend Deploy
+
+# Same Cloudflare setup as Frawly/Imprimur, different triggers:
+#   push to main -> production (main IS production)
+#   pull request -> staging    (PR previews use staging, never real data)
+#
+# Repo secrets (see backend/README.md): CLOUDFLARE_API_TOKEN,
+# CLOUDFLARE_ACCOUNT_ID, D1_STAGING_DATABASE_ID, D1_PRODUCTION_DATABASE_ID.
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend-deploy.yml']
+  pull_request:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend-deploy.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: backend-deploy-${{ github.event_name == 'pull_request' && 'staging' || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/backend-test.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: backend-${{ github.event_name == 'pull_request' && 'staging' || 'production' }}
+    env:
+      TARGET: ${{ github.event_name == 'pull_request' && 'staging' || 'production' }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --no-frozen-lockfile
+
+      - name: Generate wrangler.toml
+        run: |
+          sed \
+            -e "s/REPLACE_WITH_STAGING_D1_DATABASE_ID/${{ secrets.D1_STAGING_DATABASE_ID }}/" \
+            -e "s/REPLACE_WITH_PRODUCTION_D1_DATABASE_ID/${{ secrets.D1_PRODUCTION_DATABASE_ID }}/" \
+            wrangler.toml.example > wrangler.toml
+
+      - name: Apply D1 migrations
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          command: d1 migrations apply DB --env ${{ env.TARGET }} --remote
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend
+          command: deploy --env ${{ env.TARGET }}

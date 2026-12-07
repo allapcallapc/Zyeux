@@ -1,0 +1,50 @@
+name: Deploy web (production)
+
+# main IS production: no releases, no APK. Every push to main deploys the
+# web app to the root of gh-pages, pointed at the production Worker
+# (env/prod.json). PR previews live next to it at /pr-<n>/ (see
+# deploy-pr-preview.yml) and use staging.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: gh-pages-publish
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment:
+      name: web-production
+      url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - run: flutter pub get
+      - name: Generate app icons
+        uses: ./.github/actions/generate-app-icons
+        with:
+          platform: web
+      - name: Build web app
+        run: |
+          flutter build web --base-href "/${{ github.event.repository.name }}/" \
+            --build-name=0.0.0-${GITHUB_SHA::7} --build-number=0 \
+            --dart-define-from-file=env/prod.json
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./build/web
+          # Keeps the pr-<n>/ preview folders next to production.
+          keep_files: true
+          commit_message: 'deploy: production @ ${{ github.sha }}'

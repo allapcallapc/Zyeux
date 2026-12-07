@@ -1,0 +1,29 @@
+name: Backend Test
+
+on:
+  push:
+    branches: ['*']
+    paths: ['backend/**', '.github/workflows/backend-test.yml']
+  pull_request:
+    branches: ['*']
+    paths: ['backend/**', '.github/workflows/backend-test.yml']
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      # TODO: switch to --frozen-lockfile once backend/pnpm-lock.yaml is
+      # committed (run `pnpm install` once locally).
+      - run: pnpm install --no-frozen-lockfile
+      - run: cp wrangler.toml.example wrangler.toml
+      - run: pnpm run typecheck
+      - run: pnpm test

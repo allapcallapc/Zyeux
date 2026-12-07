@@ -1,0 +1,49 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zyeux/models/game_views.dart';
+
+// Payloads shaped like backend/src/game-logic.ts's hostView/playerView, so
+// a change to either side that breaks the other fails here.
+void main() {
+  final now = DateTime(2026, 12, 24, 20);
+
+  test('player view during a question', () {
+    final view = PlayerView.fromJson({
+      'role': 'player',
+      'code': 'ABCD',
+      'phase': 'question',
+      'me': {'name': 'Alex', 'score': 1000, 'rank': 1, 'streak': 1},
+      'playerCount': 3,
+      'question': {
+        'number': 2,
+        'count': 10,
+        'photoId': 'abc',
+        'choices': ['Alex', 'Bea', 'Cam', 'Dom'],
+        'remainingMs': 15000,
+      },
+      'myChoice': null,
+      'reveal': null,
+    }, now);
+    expect(view.phase, Phase.question);
+    expect(view.question!.choices, hasLength(4));
+    expect(view.question!.endsAt, now.add(const Duration(seconds: 15)));
+    expect(view.correctIndex, isNull);
+  });
+
+  test('host view at the reveal', () {
+    final view = HostView.fromJson({
+      'role': 'host',
+      'code': 'ABCD',
+      'phase': 'reveal',
+      'questionCount': 10,
+      'players': [
+        {'name': 'Alex', 'score': 1750, 'lastPoints': 750, 'streak': 2, 'connected': true},
+      ],
+      'question': {'number': 2, 'count': 10, 'photoId': 'abc', 'choices': ['A', 'B'], 'remainingMs': 0},
+      'answeredCount': 1,
+      'reveal': {'correctIndex': 1, 'counts': [0, 1]},
+    }, now);
+    expect(view.correctIndex, 1);
+    expect(view.counts, [0, 1]);
+    expect(view.players.single.lastPoints, 750);
+  });
+}

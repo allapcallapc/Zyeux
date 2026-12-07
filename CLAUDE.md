@@ -1,0 +1,87 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+Zyeux: a Kahoot-style party game for Christmas. The TV shows a close-up of
+one guest's eyes; everyone answers "whose eyes are these?" on their phone
+from 4 names. Fast right answers score more; leaderboard between questions,
+podium at the end.
+
+Built on the same stack as Frawly/Imprimur (Flutter + Hono Worker + D1 +
+R2), with three deliberate differences:
+
+1. **Web only.** No android/, no APK, no update_service.
+2. **No releases.** No release-please; `main` IS production. Every push to
+   `main` deploys the web app (gh-pages root) and the Worker's
+   `production` env. PRs deploy to `/pr-<n>/` + the Worker's `staging` env.
+3. **Real-time.** A game in progress lives in a Durable Object
+   (`backend/src/game-room.ts`), one per game code, with a WebSocket to
+   every screen. D1 only holds the guest list.
+
+PR titles still use Conventional Commits (`feat:`, `fix:`...), for a
+readable history - there's just no version bump attached.
+
+## Architecture
+
+```
+ Phones (players) ─┐                       ┌─ D1: people (guest list)
+                   ├─ WebSocket ─ Worker ──┼─ R2: eye photos
+ TV (host) ────────┘   + REST     (Hono)   └─ Durable Object GameRoom (1 per code)
+```
+
+- `backend/src/game-logic.ts` - **all game rules**, pure functions, unit
+  tested. Phases, scoring, what each screen is allowed to see.
+- `backend/src/game-room.ts` - the Durable Object: storage, sockets,
+  timer (alarm). No rules of its own.
+- `backend/src/index.ts` - REST routes + forwarding `/games/:code/ws` to the
+  right GameRoom.
+- `lib/services/api.dart` - the only REST client.
+- `lib/services/game_socket.dart` - the only WebSocket client; reconnects
+  by itself.
+- `lib/models/game_views.dart` - Dart mirror of `hostView()`/`playerView()`.
+  Change both sides together (`test/models/game_views_test.dart` guards it).
+
+### The server is the only source of truth
+
+Screens never compute game state: after every change the GameRoom sends
+each socket a full snapshot of *its own* view (never a diff), and the
+screen rebuilds from it. A reconnecting phone is correct from its first
+message. Never put the correct answer in `playerView` before the reveal,
+and never put `hostKey` or another player's `token` in any view (tested).
+
+### Auth model
+
+- **Host/admin** (guest list, photos, starting a game): the single shared
+  passphrase (`API_PASSPHRASE` Wrangler secret), as in Frawly/Imprimur.
+- **The TV** connects with the random `hostKey` that `POST /games` returns
+  (kept in the browser's storage under `zyeux_host_key_<code>`), so the
+  passphrase never ends up in a WebSocket URL.
+- **Players** need nothing: a game code and a name. Their device keeps a
+  per-game `token` to rejoin as the same player after a reload.
+- Because players can't be asked for a backend URL, `env/*.json`'s
+  `BACKEND_URL` IS used directly here (unlike Frawly, where it only
+  pre-fills the connect screen).
+
+### Routing
+
+Hash URLs (`#/join/ABCD`) so a reload or a scanned QR code always works on
+GitHub Pages. See `lib/main.dart` for the route list.
+
+## Game flow
+
+`lobby -> question -> reveal -> leaderboard -> question ... -> reveal -> podium`
+
+The host has one button ("Next", or the space bar). A question closes on
+its timer, as soon as every connected player has answered, or when the host
+skips. Points: 1000 for an instant right answer, sliding to 500 at the
+buzzer; 0 when wrong. Scores are only added when the question closes.
+
+## Ideas not built yet
+
+- Crop to the eyes in the admin screen before upload (today: crop first).
+- Sound effects / music on the TV.
+- Streak bonus points (streaks are already tracked).
+- "Whose eyes?" reveal of the full face photo after each question.
+- Expiring old GameRooms (they're tiny; not needed for one party).

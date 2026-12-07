@@ -1,0 +1,42 @@
+name: zyeux
+description: "Zyeux: a Kahoot-style Christmas party game - guess whose eyes are on the screen. Web only."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.1
+  http: ^1.2.2
+  # Host passphrase + each player's rejoin token - see
+  # lib/services/admin_auth.dart and lib/services/player_session.dart.
+  flutter_secure_storage: ^11.2.0
+  # Live game connection - see lib/services/game_socket.dart.
+  web_socket_channel: ^3.0.1
+  # The join QR code on the TV lobby screen.
+  qr_flutter: ^4.1.0
+  # Picking an eye photo to upload (works in the browser too).
+  image_picker: ^1.2.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
+
+# Web only: no android/ios section (see CLAUDE.md).
+flutter_launcher_icons:
+  web:
+    generate: true
+    image_path: "assets/logo.png"
+    # Must match web/manifest.json.
+    background_color: "#0F3D2E"
+    theme_color: "#0F3D2E"
