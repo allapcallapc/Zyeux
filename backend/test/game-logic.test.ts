@@ -3,6 +3,7 @@ import {
   addPlayer,
   advance,
   buildQuestions,
+  CHARACTERS,
   closeQuestion,
   everyoneAnswered,
   findByToken,
@@ -17,7 +18,13 @@ import {
 } from "../src/game-logic";
 
 const DEFS: QuestionDef[] = [
-  { photoKey: "eyes/00000000-0000-0000-0000-000000000001", answer: "Mamie", choices: [] },
+  {
+    photoKey: "eyes/00000000-0000-0000-0000-000000000001",
+    faceKey: "eyes/face-0000-0000-0000-000000000001",
+    answer: "Mamie",
+    choices: [],
+    character: "snowman",
+  },
   { photoKey: "eyes/00000000-0000-0000-0000-000000000002", answer: "Papi", choices: [] },
   { photoKey: "eyes/00000000-0000-0000-0000-000000000003", answer: "Mamie", choices: ["Rudolph", "Tante Lise", "mamie "] },
   { photoKey: "eyes/00000000-0000-0000-0000-000000000004", answer: "Oncle Jo", choices: ["Cam", "Dom"] },
@@ -145,7 +152,28 @@ describe("a full game", () => {
   });
 });
 
+describe("characters", () => {
+  test("the chosen character, or a random one", () => {
+    const questions = buildQuestions(DEFS, {}, seeded());
+    const q1 = questions.find((q) => q.photoId.endsWith("1"))!;
+    expect(q1.character).toBe("snowman");
+    for (const q of questions) expect(CHARACTERS.includes(q.character)).toBe(true);
+  });
+});
+
 describe("views", () => {
+  test("the full face is only sent at the reveal", () => {
+    const withFace = buildQuestions([DEFS[0], DEFS[1]], {}, seeded()).filter((q) => q.facePhotoId);
+    const state = newGame({ code: "ABCD", hostKey: "host", questions: withFace, now: 0 });
+    addPlayer(state, "A", { id: "a", token: "ta" });
+    advance(state, 0);
+    expect(JSON.stringify(playerView(state, "a", 0))).not.toContain("face-");
+    expect(JSON.stringify(hostView(state, 0, new Set()))).not.toContain("face-");
+    advance(state, 1); // reveal
+    expect(playerView(state, "a", 1).reveal?.facePhotoId).toBe("face-0000-0000-0000-000000000001");
+    expect(hostView(state, 1, new Set()).reveal?.facePhotoId).toBe("face-0000-0000-0000-000000000001");
+  });
+
   test("players never see the answer before the reveal", () => {
     const state = game();
     addPlayer(state, "A", { id: "a", token: "secret-token" });

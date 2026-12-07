@@ -1,7 +1,18 @@
-/// A question as the admin defines it: an eye photo, the right name and the
-/// other names offered as choices (see backend/migrations/0002_questions.sql).
+import 'dart:ui' show Rect;
+
+/// A question as the admin defines it: a face photo, where the eyes are in
+/// it, the Christmas character they peek through, the right name and the
+/// other names offered as choices (see backend/migrations/0003_*.sql).
 class Question {
-  const Question({required this.id, required this.answer, required this.choices, this.photoId});
+  const Question({
+    required this.id,
+    required this.answer,
+    required this.choices,
+    this.photoId,
+    this.facePhotoId,
+    this.eyeRect,
+    this.character,
+  });
 
   final int id;
   final String answer;
@@ -9,14 +20,44 @@ class Question {
   /// The other names offered (at most 3). Empty: picked at random from the
   /// names used in the other questions when a game starts.
   final List<String> choices;
+
+  /// The cropped eyes, shown during the question.
   final String? photoId;
 
-  bool get hasPhoto => photoId != null;
+  /// The full face photo, shown at the reveal.
+  final String? facePhotoId;
 
-  factory Question.fromJson(Map<String, dynamic> json) => Question(
-        id: json['id'] as int,
-        answer: json['answer'] as String,
-        choices: (json['choices'] as List).cast<String>(),
-        photoId: json['photoId'] as String?,
-      );
+  /// Where the eyes are in the face photo, in fractions of its size. Null
+  /// for questions from before the crop existed: the eyes are the whole
+  /// photo until cropped.
+  final Rect? eyeRect;
+
+  /// A ChristmasCharacter name; null = a random one each game.
+  final String? character;
+
+  bool get hasPhoto => photoId != null;
+  bool get needsCrop => facePhotoId != null && eyeRect == null;
+
+  factory Question.fromJson(Map<String, dynamic> json) {
+    final rect = json['eyeRect'] as Map<String, dynamic>?;
+    return Question(
+      id: json['id'] as int,
+      answer: json['answer'] as String,
+      choices: (json['choices'] as List).cast<String>(),
+      photoId: json['photoId'] as String?,
+      facePhotoId: json['facePhotoId'] as String?,
+      eyeRect: rect == null
+          ? null
+          : Rect.fromLTWH(
+              (rect['x'] as num).toDouble(),
+              (rect['y'] as num).toDouble(),
+              (rect['w'] as num).toDouble(),
+              (rect['h'] as num).toDouble(),
+            ),
+      character: json['character'] as String?,
+    );
+  }
 }
+
+Map<String, double>? eyeRectToJson(Rect? r) =>
+    r == null ? null : {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height};

@@ -1,8 +1,16 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
-import { buildQuestions, GameError, MAX_CHOICES, normalizeName, photoIdFromKey, sameName } from "./game-logic";
-import type { Bindings, Question, QuestionRow } from "./types";
+import {
+  buildQuestions,
+  CHARACTERS,
+  GameError,
+  MAX_CHOICES,
+  normalizeName,
+  photoIdFromKey,
+  sameName,
+} from "./game-logic";
+import type { Bindings, EyeRect, Question, QuestionRow } from "./types";
 
 export { GameRoom } from "./game-room";
 
@@ -12,7 +20,8 @@ const MAX_QUESTION_SECONDS = 120;
 // No I or O: they read like 1 and 0 on a TV across the room.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
-const QUESTION_COLUMNS = "id, answer, choices, photo_key, photo_content_type";
+const QUESTION_COLUMNS =
+  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -75,15 +84,15 @@ admin.get("/questions", async (c) => {
   return c.json(results.map(toQuestion));
 });
 
-// Body: {answer, choices?}. The photo is uploaded separately (PUT
-// /questions/:id/photo), right after.
+// Body: {answer, choices?, eyeRect?, character?}. The photos are uploaded
+// separately right after (PUT /questions/:id/face and /eyes).
 admin.post("/questions", async (c) => {
   const parsed = parseQuestionBody(await c.req.json().catch(() => null));
   if ("error" in parsed) return c.json(parsed, 400);
   const row = await c.env.DB.prepare(
-    `insert into questions (answer, choices) values (?, ?) returning ${QUESTION_COLUMNS}`,
+    `insert into questions (answer, choices, eye_rect, character) values (?, ?, ?, ?) returning ${QUESTION_COLUMNS}`,
   )
-    .bind(parsed.answer, JSON.stringify(parsed.choices))
+    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect, parsed.character)
     .first<QuestionRow>();
   return c.json(toQuestion(row!), 201);
 });
@@ -92,26 +101,37 @@ admin.patch("/questions/:id", async (c) => {
   const parsed = parseQuestionBody(await c.req.json().catch(() => null));
   if ("error" in parsed) return c.json(parsed, 400);
   const row = await c.env.DB.prepare(
-    `update questions set answer = ?, choices = ? where id = ? returning ${QUESTION_COLUMNS}`,
+    `update questions set answer = ?, choices = ?, eye_rect = ?, character = ? where id = ? returning ${QUESTION_COLUMNS}`,
   )
-    .bind(parsed.answer, JSON.stringify(parsed.choices), Number(c.req.param("id")))
+    .bind(
+      parsed.answer,
+      JSON.stringify(parsed.choices),
+      parsed.eyeRect,
+      parsed.character,
+      Number(c.req.param("id")),
+    )
     .first<QuestionRow>();
   if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
   return c.json(toQuestion(row));
 });
 
 admin.delete("/questions/:id", async (c) => {
-  const row = await c.env.DB.prepare("delete from questions where id = ? returning photo_key")
+  const row = await c.env.DB.prepare("delete from questions where id = ? returning photo_key, face_key")
     .bind(Number(c.req.param("id")))
-    .first<{ photo_key: string | null }>();
+    .first<{ photo_key: string | null; face_key: string | null }>();
   if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
-  if (row.photo_key) c.executionCtx.waitUntil(c.env.PHOTOS.delete(row.photo_key));
+  const keys = [...new Set([row.photo_key, row.face_key])].filter((k): k is string => !!k);
+  if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
   return c.body(null, 204);
 });
 
-// The body is the image file itself (JPEG/PNG/WebP).
-admin.put("/questions/:id/photo", async (c) => {
+// The body is the image file itself (JPEG/PNG/WebP):
+//   /face = the full face photo (shown at the reveal)
+//   /eyes = the eyes cropped out of it (shown during the question)
+admin.put("/questions/:id/:which{face|eyes}", async (c) => {
   const id = Number(c.req.param("id"));
+  const [keyColumn, typeColumn] =
+    c.req.param("which") === "face" ? ["face_key", "face_content_type"] : ["photo_key", "photo_content_type"];
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.length === 0) return c.json({ error: "The photo is empty.", code: "photo_empty" }, 400);
   if (bytes.length > MAX_PHOTO_BYTES) {
@@ -121,19 +141,23 @@ admin.put("/questions/:id/photo", async (c) => {
   if (!contentType) {
     return c.json({ error: "Use a JPEG, PNG or WebP image.", code: "photo_unsupported" }, 400);
   }
-  const current = await c.env.DB.prepare("select photo_key from questions where id = ?")
+  const current = await c.env.DB.prepare("select photo_key, face_key from questions where id = ?")
     .bind(id)
-    .first<{ photo_key: string | null }>();
+    .first<{ photo_key: string | null; face_key: string | null }>();
   if (!current) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
 
   const key = `eyes/${crypto.randomUUID()}`;
   await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
   const row = await c.env.DB.prepare(
-    `update questions set photo_key = ?, photo_content_type = ? where id = ? returning ${QUESTION_COLUMNS}`,
+    `update questions set ${keyColumn} = ?, ${typeColumn} = ? where id = ? returning ${QUESTION_COLUMNS}`,
   )
     .bind(key, contentType, id)
     .first<QuestionRow>();
-  if (current.photo_key) c.executionCtx.waitUntil(c.env.PHOTOS.delete(current.photo_key));
+  // Questions from before migration 0003 share one object for both: only
+  // delete the old one once nothing points at it any more.
+  const old = keyColumn === "face_key" ? current.face_key : current.photo_key;
+  const other = keyColumn === "face_key" ? current.photo_key : current.face_key;
+  if (old && old !== other) c.executionCtx.waitUntil(c.env.PHOTOS.delete(old));
   return c.json(toQuestion(row!));
 });
 
@@ -153,7 +177,13 @@ admin.post("/games", async (c) => {
   let questions;
   try {
     questions = buildQuestions(
-      results.map((r) => ({ photoKey: r.photo_key!, answer: r.answer, choices: parseChoices(r.choices) })),
+      results.map((r) => ({
+        photoKey: r.photo_key!,
+        faceKey: r.face_key,
+        answer: r.answer,
+        choices: parseChoices(r.choices),
+        character: r.character,
+      })),
       { count },
     );
   } catch (e) {
@@ -182,7 +212,27 @@ function toQuestion(row: QuestionRow): Question {
     answer: row.answer,
     choices: parseChoices(row.choices),
     photoId: row.photo_key ? photoIdFromKey(row.photo_key) : null,
+    facePhotoId: row.face_key ? photoIdFromKey(row.face_key) : null,
+    eyeRect: parseEyeRect(row.eye_rect),
+    character: row.character,
   };
+}
+
+function parseEyeRect(raw: unknown): EyeRect | null {
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object") return null;
+  const { x, y, w, h } = value as Record<string, unknown>;
+  const ok = [x, y, w, h].every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1);
+  if (!ok || (w as number) <= 0 || (h as number) <= 0) return null;
+  if ((x as number) + (w as number) > 1.001 || (y as number) + (h as number) > 1.001) return null;
+  return { x: x as number, y: y as number, w: w as number, h: h as number };
 }
 
 function parseChoices(raw: string): string[] {
@@ -197,8 +247,10 @@ function parseChoices(raw: string): string[] {
 /** {answer, choices?} -> cleaned names, or an error body. */
 function parseQuestionBody(
   body: unknown,
-): { answer: string; choices: string[] } | { error: string; code: string } {
-  const b = (body ?? {}) as { answer?: unknown; choices?: unknown };
+):
+  | { answer: string; choices: string[]; eyeRect: string | null; character: string | null }
+  | { error: string; code: string } {
+  const b = (body ?? {}) as { answer?: unknown; choices?: unknown; eyeRect?: unknown; character?: unknown };
   const answer = cleanName(b.answer);
   if (!answer) return { error: "The right name must not be empty.", code: "answer_empty" };
   if (b.choices !== undefined && (!Array.isArray(b.choices) || !b.choices.every((v) => typeof v === "string"))) {
@@ -211,7 +263,17 @@ function parseQuestionBody(
   if (choices.length > MAX_CHOICES - 1) {
     return { error: `At most ${MAX_CHOICES - 1} other names.`, code: "too_many_choices" };
   }
-  return { answer, choices };
+  let eyeRect: string | null = null;
+  if (b.eyeRect !== undefined && b.eyeRect !== null) {
+    const rect = parseEyeRect(b.eyeRect);
+    if (!rect) return { error: "eyeRect must be {x, y, w, h} fractions of the photo.", code: "bad_eye_rect" };
+    eyeRect = JSON.stringify(rect);
+  }
+  const character = b.character ?? null;
+  if (character !== null && !(CHARACTERS as readonly unknown[]).includes(character)) {
+    return { error: `character must be one of ${CHARACTERS.join(", ")}.`, code: "bad_character" };
+  }
+  return { answer, choices, eyeRect, character: character as string | null };
 }
 
 function cleanName(raw: unknown): string {

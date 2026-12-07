@@ -1,16 +1,19 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/question.dart';
 import '../services/api.dart';
 import '../services/photo_prep.dart';
-import '../widgets/eye_photo.dart';
+import '../widgets/characters.dart';
+import '../widgets/eye_cropper.dart';
 
-/// Adds or edits one question: the eye photo, the right name, and up to 3
-/// other names to offer. Names are typed freely (with suggestions from the
-/// other questions); there's no separate guest list.
+/// Adds or edits one question, in three steps:
+///   1. the full face photo, and a box over the eyes
+///   2. the Christmas character the eyes peek through (or random)
+///   3. the right name and up to 3 other names to offer
+/// On save the face is uploaded as is (shown at the reveal) and the eyes
+/// are cut out of it in the browser and uploaded separately (shown during
+/// the question - players never get the full face before the reveal).
 class QuestionEditorScreen extends StatefulWidget {
   const QuestionEditorScreen({
     super.key,
@@ -42,11 +45,30 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
     ),
   );
   final _focusNodes = List.generate(_otherCount + 1, (_) => FocusNode());
-  Uint8List? _newPhoto;
-  bool _preparing = false;
+
+  FacePhoto? _face;
+  MemoryImage? _faceImage;
+  Rect? _eyeRect;
+  late ChristmasCharacter? _character = ChristmasCharacter.fromName(widget.question?.character);
+
+  /// A new face photo was picked: upload it on save.
+  bool _faceChanged = false;
+
+  /// The eye box moved (or the face changed): cut and upload the eyes.
+  bool _cropChanged = false;
+
+  bool _loadingFace = false;
+  bool _dragging = false;
   bool _busy = false;
 
   bool get _isNew => widget.question == null;
+
+  @override
+  void initState() {
+    super.initState();
+    final faceId = widget.question?.facePhotoId;
+    if (faceId != null) _loadExistingFace(faceId);
+  }
 
   @override
   void dispose() {
@@ -60,20 +82,50 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
     super.dispose();
   }
 
-  // TODO: crop to the eyes in-app (e.g. crop_your_image). For now, crop in
-  // the phone's gallery first.
+  Future<void> _loadExistingFace(String photoId) async {
+    setState(() => _loadingFace = true);
+    try {
+      final face = await prepareFacePhoto(await widget.api.downloadPhoto(photoId));
+      if (!mounted) return;
+      final saved = widget.question?.eyeRect;
+      setState(() {
+        _setFace(face);
+        _eyeRect = saved ?? EyeCropper.initial(_faceSize!);
+        // Never cropped (a question from before the crop existed): save the
+        // default crop even if the box isn't touched.
+        _cropChanged = saved == null;
+      });
+    } catch (e) {
+      _showError('Impossible de charger la photo : $e');
+    } finally {
+      if (mounted) setState(() => _loadingFace = false);
+    }
+  }
+
+  void _setFace(FacePhoto face) {
+    _face = face;
+    _faceImage = MemoryImage(face.bytes);
+  }
+
+  Size? get _faceSize => _face == null ? null : Size(_face!.width.toDouble(), _face!.height.toDouble());
+
   Future<void> _pickPhoto() async {
-    // No maxWidth here: see prepareEyePhoto() for why we resize ourselves.
     final file = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (file == null) return;
-    setState(() => _preparing = true);
+    setState(() => _loadingFace = true);
     try {
-      final bytes = await prepareEyePhoto(await file.readAsBytes());
-      if (mounted) setState(() => _newPhoto = bytes);
+      final face = await prepareFacePhoto(await file.readAsBytes());
+      if (!mounted) return;
+      setState(() {
+        _setFace(face);
+        _eyeRect = EyeCropper.initial(_faceSize!);
+        _faceChanged = true;
+        _cropChanged = true;
+      });
     } catch (e) {
-      _showError(e);
+      _showError('Impossible de lire cette photo : $e');
     } finally {
-      if (mounted) setState(() => _preparing = false);
+      if (mounted) setState(() => _loadingFace = false);
     }
   }
 
@@ -83,24 +135,30 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
 
   Future<void> _save() async {
     final answer = _answer.text.trim();
+    if (_face == null || _eyeRect == null) {
+      _showError('Choisis la photo du visage.');
+      return;
+    }
     if (answer.isEmpty) {
       _showError('Écris la bonne réponse.');
       return;
     }
-    if (_isNew && _newPhoto == null) {
-      _showError('Choisis la photo des yeux.');
-      return;
-    }
-    final choices = [
-      for (final c in _others)
-        if (c.text.trim().isNotEmpty) c.text.trim(),
-    ];
+    final input = QuestionInput(
+      answer: answer,
+      choices: [
+        for (final c in _others)
+          if (c.text.trim().isNotEmpty) c.text.trim(),
+      ],
+      eyeRect: _eyeRect,
+      character: _character?.name,
+    );
     setState(() => _busy = true);
     try {
       final saved = _isNew
-          ? await widget.api.addQuestion(answer: answer, choices: choices)
-          : await widget.api.updateQuestion(widget.question!.id, answer: answer, choices: choices);
-      if (_newPhoto != null) await widget.api.uploadQuestionPhoto(saved.id, _newPhoto!);
+          ? await widget.api.addQuestion(input)
+          : await widget.api.updateQuestion(widget.question!.id, input);
+      if (_faceChanged) await widget.api.uploadFace(saved.id, _face!.bytes);
+      if (_cropChanged) await widget.api.uploadEyes(saved.id, await cropEyes(_face!, _eyeRect!));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       _showError(e);
@@ -131,7 +189,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final existingPhoto = widget.question?.photoId;
+    final titleStyle = Theme.of(context).textTheme.titleMedium;
     return Scaffold(
       appBar: AppBar(
         title: Text(_isNew ? 'Nouvelle question' : 'Question'),
@@ -142,40 +200,22 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
+          constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
+            // Dragging the eye box must not scroll the page (phones).
+            physics: _dragging ? const NeverScrollableScrollPhysics() : null,
             padding: const EdgeInsets.all(16),
             children: [
-              InkWell(
-                onTap: _pickPhoto,
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  height: 160,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white38),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: _preparing
-                      ? const Center(child: CircularProgressIndicator())
-                      : _newPhoto != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Image.memory(_newPhoto!, fit: BoxFit.contain),
-                        )
-                      : existingPhoto != null
-                          ? EyePhoto(photoId: existingPhoto)
-                          : const Center(
-                              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(Icons.add_a_photo, size: 40),
-                                SizedBox(height: 8),
-                                Text('Choisir la photo des yeux'),
-                              ]),
-                            ),
-                ),
-              ),
-              if (existingPhoto != null || _newPhoto != null)
-                TextButton(onPressed: _pickPhoto, child: const Text('Changer la photo')),
-              const SizedBox(height: 16),
+              Text('1. Photo du visage', style: titleStyle),
+              const SizedBox(height: 8),
+              _faceSection(),
+              const SizedBox(height: 28),
+              Text('2. Personnage', style: titleStyle),
+              const SizedBox(height: 8),
+              _characterSection(),
+              const SizedBox(height: 28),
+              Text('3. Noms', style: titleStyle),
+              const SizedBox(height: 8),
               _NameField(
                 controller: _answer,
                 focusNode: _focusNodes[0],
@@ -183,11 +223,10 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
                 icon: Icons.check_circle,
                 knownNames: widget.knownNames,
               ),
-              const SizedBox(height: 24),
-              const Text('Autres choix'),
+              const SizedBox(height: 16),
               const Text(
-                'Laisse vide pour que le jeu choisisse au hasard parmi les noms de tes autres questions.',
-                style: TextStyle(fontSize: 12, color: Colors.white70),
+                'Autres choix (laisse vide pour que le jeu en choisisse au hasard parmi tes autres questions) :',
+                style: TextStyle(fontSize: 13, color: Colors.white70),
               ),
               for (var i = 0; i < _otherCount; i++) ...[
                 const SizedBox(height: 8),
@@ -201,14 +240,118 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
               ],
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _busy || _preparing ? null : _save,
-                child: Text(_busy ? '...' : 'Enregistrer'),
+                onPressed: _busy || _loadingFace ? null : _save,
+                child: Text(_busy ? 'Enregistrement…' : 'Enregistrer'),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _faceSection() {
+    if (_loadingFace) {
+      return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
+    }
+    final face = _faceImage;
+    final rect = _eyeRect;
+    final size = _faceSize;
+    if (face == null || rect == null || size == null) {
+      return InkWell(
+        onTap: _pickPhoto,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 180,
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white38),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.add_a_photo, size: 40),
+              SizedBox(height: 8),
+              Text('Choisir une photo du visage'),
+            ]),
+          ),
+        ),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Text(
+        'Place le cadre jaune sur les yeux : glisse-le, ou touche les yeux.',
+        style: TextStyle(fontSize: 13, color: Colors.white70),
+      ),
+      const SizedBox(height: 8),
+      EyeCropper(
+        image: face,
+        imageSize: size,
+        rect: rect,
+        onDragging: (dragging) => setState(() => _dragging = dragging),
+        onChanged: (r) => setState(() {
+          _eyeRect = r;
+          _cropChanged = true;
+        }),
+      ),
+      Row(children: [
+        const Icon(Icons.zoom_out, size: 20),
+        Expanded(
+          child: Slider(
+            value: rect.width.clamp(0.1, 1.0),
+            min: 0.1,
+            max: 1.0,
+            onChanged: (w) => setState(() {
+              _eyeRect = EyeCropper.resize(rect, w, size);
+              _cropChanged = true;
+            }),
+          ),
+        ),
+        const Icon(Icons.zoom_in, size: 20),
+      ]),
+      TextButton.icon(
+        onPressed: _pickPhoto,
+        icon: const Icon(Icons.photo_library_outlined),
+        label: const Text('Changer la photo'),
+      ),
+    ]);
+  }
+
+  Widget _characterSection() {
+    final face = _faceImage;
+    final rect = _eyeRect;
+    final size = _faceSize;
+    final preview = _character ?? ChristmasCharacter.snowman;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+        width: 120,
+        child: Column(children: [
+          CharacterFrame(
+            character: preview,
+            eyes: face == null || rect == null || size == null
+                ? const Center(child: Icon(Icons.visibility, color: Colors.white54))
+                : CroppedImage(image: face, imageAspect: size.aspectRatio, rect: rect),
+          ),
+          if (_character == null)
+            const Text('(exemple)', style: TextStyle(fontSize: 11, color: Colors.white54)),
+        ]),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          ChoiceChip(
+            label: const Text('Au hasard'),
+            selected: _character == null,
+            onSelected: (_) => setState(() => _character = null),
+          ),
+          for (final c in ChristmasCharacter.values)
+            ChoiceChip(
+              label: Text(c.label),
+              selected: _character == c,
+              onSelected: (_) => setState(() => _character = c),
+            ),
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -250,7 +393,7 @@ class _NameField extends StatelessWidget {
         child: Material(
           elevation: 4,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220, maxWidth: 488),
+            constraints: const BoxConstraints(maxHeight: 220, maxWidth: 528),
             child: ListView(
               padding: EdgeInsets.zero,
               shrinkWrap: true,

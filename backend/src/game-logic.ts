@@ -7,8 +7,26 @@
 export type Phase = "lobby" | "question" | "reveal" | "leaderboard" | "podium";
 
 /** A question as the admin defined it (see migrations/0002_questions.sql). */
+/** The Christmas characters the eyes can peek through. Drawn by the app
+ * (lib/widgets/characters.dart); keep both lists in step. */
+export const CHARACTERS = [
+  "snowman",
+  "gingerbread",
+  "reindeer",
+  "elf",
+  "santa",
+  "penguin",
+  "turkey",
+] as const;
+export type Character = (typeof CHARACTERS)[number];
+
 export interface QuestionDef {
+  /** The cropped eyes. */
   photoKey: string;
+  /** The full face, shown at the reveal (null: the reveal shows the eyes). */
+  faceKey?: string | null;
+  /** Null: a random character, picked when the game is built. */
+  character?: string | null;
   answer: string;
   /** Other names to offer. Empty: picked at random from the names used in
    * the other questions. */
@@ -18,8 +36,11 @@ export interface QuestionDef {
 /** A question as played: the order of [choices] is the order of the
  * colored buttons. */
 export interface Question {
-  /** The R2 object id of the eye photo, served at GET /photos/:photoId. */
+  /** The R2 object id of the eyes, served at GET /photos/:photoId. */
   photoId: string;
+  /** The full face - only ever sent at the reveal. */
+  facePhotoId: string | null;
+  character: Character;
   choices: string[];
   correctIndex: number;
 }
@@ -133,8 +154,13 @@ export function buildQuestions(
             random,
           ).slice(0, choiceCount - 1);
       const choices = shuffle([answer, ...others], random);
+      const character = (CHARACTERS as readonly string[]).includes(def.character ?? "")
+        ? (def.character as Character)
+        : CHARACTERS[Math.floor(random() * CHARACTERS.length)];
       return {
         photoId: photoIdFromKey(def.photoKey),
+        facePhotoId: def.faceKey ? photoIdFromKey(def.faceKey) : null,
+        character,
         choices,
         correctIndex: choices.indexOf(answer),
       };
@@ -320,6 +346,7 @@ interface QuestionView {
   number: number;
   count: number;
   photoId: string;
+  character: Character;
   choices: string[];
   remainingMs: number;
 }
@@ -345,6 +372,7 @@ export function hostView(state: GameState, now: number, connectedIds: ReadonlySe
       state.phase === "reveal" && question
         ? {
             correctIndex: question.correctIndex,
+            facePhotoId: question.facePhotoId,
             counts: question.choices.map((_, i) => answers.filter((a) => a.choice === i).length),
           }
         : null,
@@ -368,6 +396,7 @@ export function playerView(state: GameState, playerId: string, now: number) {
       state.phase === "reveal" && question
         ? {
             correctIndex: question.correctIndex,
+            facePhotoId: question.facePhotoId,
             correct: answer?.correct ?? false,
             points: answer?.points ?? 0,
           }
@@ -380,6 +409,7 @@ function questionView(state: GameState, question: Question, now: number): Questi
     number: state.questionIndex + 1,
     count: state.questions.length,
     photoId: question.photoId,
+    character: question.character,
     choices: question.choices,
     // Relative, not a timestamp: phones' clocks don't agree with the
     // server's, but they all agree on "N ms from when this arrived".

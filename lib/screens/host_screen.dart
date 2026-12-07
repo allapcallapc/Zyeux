@@ -8,6 +8,7 @@ import '../services/admin_auth.dart';
 import '../services/game_socket.dart';
 import '../theme/app_colors.dart';
 import '../widgets/answer_tile.dart';
+import '../widgets/characters.dart';
 import '../widgets/countdown.dart';
 import '../widgets/eye_photo.dart';
 import '../widgets/leaderboard_list.dart';
@@ -133,19 +134,23 @@ class _Lobby extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('À qui sont ces yeux? 👀', style: Theme.of(context).textTheme.displaySmall),
-            const SizedBox(height: 24),
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(16),
-              child: QrImageView(data: joinUrl, size: 280),
-            ),
-            const SizedBox(height: 16),
-            const Text('ou entre le code', style: TextStyle(fontSize: 24)),
-            Text(view.code,
-                style: const TextStyle(fontSize: 96, fontWeight: FontWeight.bold, letterSpacing: 16, color: AppColors.gold)),
-          ]),
+          // Scales down as a whole on a small laptop screen instead of
+          // cutting off the code at the bottom.
+          child: FittedBox(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('À qui sont ces yeux? 👀', style: Theme.of(context).textTheme.displaySmall),
+              const SizedBox(height: 24),
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(16),
+                child: QrImageView(data: joinUrl, size: 280),
+              ),
+              const SizedBox(height: 16),
+              Text('ou va sur ${_shortUrl()} et entre le code', style: const TextStyle(fontSize: 24)),
+              Text(view.code,
+                  style: const TextStyle(fontSize: 96, fontWeight: FontWeight.bold, letterSpacing: 16, color: AppColors.gold)),
+            ]),
+          ),
         ),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -160,6 +165,10 @@ class _Lobby extends StatelessWidget {
     );
   }
 }
+
+/// The app's address without "https://" and the "#/..." part, for people
+/// who can't scan the QR code.
+String _shortUrl() => '${Uri.base.host}${Uri.base.path}'.replaceAll(RegExp(r'/$'), '');
 
 class _Question extends StatelessWidget {
   const _Question({required this.view, required this.question});
@@ -182,7 +191,42 @@ class _Question extends StatelessWidget {
           ],
         ]),
         const SizedBox(height: 16),
-        Expanded(child: Center(child: EyePhoto(photoId: question.photoId, radius: 24))),
+        Expanded(
+          child: revealing
+              // The big moment: the character next to the full face and the name.
+              ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  CharacterFrame(
+                    character: question.character,
+                    eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(width: 24),
+                  const Icon(Icons.arrow_forward, size: 48),
+                  const SizedBox(width: 24),
+                  Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 3 / 4,
+                        child: EyePhoto(
+                          photoId: view.facePhotoId ?? question.photoId,
+                          radius: 24,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      question.choices[view.correctIndex ?? 0],
+                      style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: AppColors.gold),
+                    ),
+                  ]),
+                ])
+              : Center(
+                  child: CharacterFrame(
+                    character: question.character,
+                    eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
+                  ),
+                ),
+        ),
         const SizedBox(height: 16),
         GridView.count(
           crossAxisCount: 2,

@@ -8,9 +8,13 @@ Zyeux: a Kahoot-style party game for Christmas. The TV shows a close-up of
 someone's eyes; everyone answers "whose eyes are these?" on their phone
 from up to 4 names.
 
-The admin defines **questions**, not a guest list: each question is an eye
-photo + the right name + up to 3 other names to offer (typed freely, with
-suggestions from the other questions). A question with no other names gets
+The admin defines **questions**, not a guest list: each question is a full
+face photo + a box over the eyes + a Christmas character + the right name +
+up to 3 other names to offer (typed freely, with suggestions from the other
+questions). During the question the eyes peek through the character
+(`lib/widgets/characters.dart`, drawn in code); the full face is only sent
+at the reveal. The browser cuts the eyes out of the face
+(`lib/services/photo_prep.dart`) and uploads both, so players can't peek. A question with no other names gets
 random ones from the names used in the other questions. The person in a
 photo doesn't have to be at the party, and can be in several questions.
 Players are separate: they just type a name when they join a game. Fast right answers score more; leaderboard between questions,
@@ -34,7 +38,7 @@ readable history - there's just no version bump attached.
 
 ```
  Phones (players) ─┐                       ┌─ D1: questions
-                   ├─ WebSocket ─ Worker ──┼─ R2: eye photos
+                   ├─ WebSocket ─ Worker ──┼─ R2: face photos + cropped eyes
  TV (host) ────────┘   + REST     (Hono)   └─ Durable Object GameRoom (1 per code)
 ```
 
@@ -47,6 +51,8 @@ readable history - there's just no version bump attached.
 - `lib/services/api.dart` - the only REST client.
 - `lib/services/game_socket.dart` - the only WebSocket client; reconnects
   by itself.
+- The character list exists twice: `CHARACTERS` in game-logic.ts and
+  `ChristmasCharacter` in characters.dart. Keep them in step.
 - `lib/models/game_views.dart` - Dart mirror of `hostView()`/`playerView()`.
   Change both sides together (`test/models/game_views_test.dart` guards it).
 
@@ -89,8 +95,6 @@ buzzer; 0 when wrong. Scores are only added when the question closes.
 
 ## Ideas not built yet
 
-- Crop to the eyes in the question editor before upload (today: crop first).
 - Sound effects / music on the TV.
 - Streak bonus points (streaks are already tracked).
-- "Whose eyes?" reveal of the full face photo after each question.
 - Expiring old GameRooms (they're tiny; not needed for one party).

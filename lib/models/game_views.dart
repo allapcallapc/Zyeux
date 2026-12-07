@@ -1,3 +1,5 @@
+import '../widgets/characters.dart';
+
 // Dart mirrors of backend/src/game-logic.ts's hostView()/playerView(). The
 // server sends a full snapshot after every change, so screens just rebuild
 // from the latest one - no client-side game logic.
@@ -12,12 +14,15 @@ class QuestionView {
       : number = json['number'] as int,
         count = json['count'] as int,
         photoId = json['photoId'] as String,
+        character = ChristmasCharacter.fromName(json['character'] as String?) ?? ChristmasCharacter.snowman,
         choices = (json['choices'] as List).cast<String>(),
         remainingMs = json['remainingMs'] as int;
 
   final int number;
   final int count;
+  /// The eyes (cropped).
   final String photoId;
+  final ChristmasCharacter character;
   final List<String> choices;
   final int remainingMs;
   final DateTime receivedAt;
@@ -55,6 +60,7 @@ class HostView {
             : QuestionView.fromJson(json['question'] as Map<String, dynamic>, receivedAt),
         answeredCount = json['answeredCount'] as int,
         correctIndex = (json['reveal'] as Map?)?['correctIndex'] as int?,
+        facePhotoId = (json['reveal'] as Map?)?['facePhotoId'] as String?,
         counts = ((json['reveal'] as Map?)?['counts'] as List?)?.cast<int>();
 
   final String code;
@@ -65,6 +71,8 @@ class HostView {
   final QuestionView? question;
   final int answeredCount;
   final int? correctIndex;
+  /// The full face, sent only at the reveal.
+  final String? facePhotoId;
   /// How many players picked each choice (reveal only).
   final List<int>? counts;
 }
@@ -83,6 +91,7 @@ class PlayerView {
             : QuestionView.fromJson(json['question'] as Map<String, dynamic>, receivedAt),
         myChoice = json['myChoice'] as int?,
         correctIndex = (json['reveal'] as Map?)?['correctIndex'] as int?,
+        facePhotoId = (json['reveal'] as Map?)?['facePhotoId'] as String?,
         wasCorrect = (json['reveal'] as Map?)?['correct'] as bool? ?? false,
         pointsWon = (json['reveal'] as Map?)?['points'] as int? ?? 0;
 
@@ -96,6 +105,7 @@ class PlayerView {
   final QuestionView? question;
   final int? myChoice;
   final int? correctIndex;
+  final String? facePhotoId;
   final bool wasCorrect;
   final int pointsWon;
 }

@@ -1,0 +1,480 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+/// The Christmas characters a question's eyes can peek through. The names
+/// match backend/src/game-logic.ts's CHARACTERS - keep both in step.
+enum ChristmasCharacter {
+  snowman('Bonhomme de neige', 44),
+  gingerbread("Bonhomme pain d'épices", 42),
+  reindeer('Renne', 52),
+  elf('Lutin', 58),
+  santa('Père Noël', 54),
+  penguin('Pingouin', 46),
+  turkey('Dinde', 54);
+
+  const ChristmasCharacter(this.label, this.eyeCenterY);
+
+  final String label;
+
+  /// Where the middle of the eye window is, in the 100 x 133 drawing grid.
+  final double eyeCenterY;
+
+  static ChristmasCharacter? fromName(String? name) =>
+      ChristmasCharacter.values.where((c) => c.name == name).firstOrNull;
+}
+
+/// Width / height of the eye window - the eye cropper uses the same ratio so
+/// the crop fills the window exactly.
+const double kEyeAspect = 2.4;
+
+/// Drawings are laid out on a 100 x 133 grid (portrait, 3:4).
+const double _gridW = 100;
+const double _gridH = 133;
+const double _windowW = 56;
+const double _windowH = _windowW / kEyeAspect;
+
+/// A Christmas character with real eyes in its face: [eyes] is shown
+/// through the eye window, between the character's back and front layers
+/// (so a hat brim or a nose can overlap the photo, like a cut-out).
+class CharacterFrame extends StatelessWidget {
+  const CharacterFrame({super.key, required this.character, required this.eyes});
+
+  final ChristmasCharacter character;
+
+  /// Fills the eye window (use BoxFit.cover for a photo).
+  final Widget eyes;
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: _gridW / _gridH,
+      child: LayoutBuilder(builder: (context, constraints) {
+        final u = constraints.maxWidth / _gridW;
+        final window = _windowRect(character).let((r) => Rect.fromLTWH(r.left * u, r.top * u, r.width * u, r.height * u));
+        return Stack(children: [
+          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, front: false))),
+          Positioned.fromRect(
+            rect: window,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(window.height / 2),
+              child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _CharacterPainter(character, front: true))),
+          ),
+        ]);
+      }),
+    );
+  }
+}
+
+/// Shows the part [rect] (fractions of the photo) of a photo whose
+/// width/height ratio is [imageAspect], scaled to fill its box - a live
+/// preview of the crop, before it's cut and uploaded.
+class CroppedImage extends StatelessWidget {
+  const CroppedImage({super.key, required this.image, required this.imageAspect, required this.rect});
+
+  final ImageProvider image;
+  final double imageAspect;
+  final Rect rect;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final shownW = box.maxWidth / rect.width;
+      final shownH = shownW / imageAspect;
+      return ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: shownW,
+          maxWidth: shownW,
+          minHeight: shownH,
+          maxHeight: shownH,
+          child: Transform.translate(
+            offset: Offset(-rect.left * shownW, -rect.top * shownH),
+            child: Image(image: image, width: shownW, height: shownH, fit: BoxFit.fill),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+Rect _windowRect(ChristmasCharacter c) =>
+    Rect.fromLTWH((_gridW - _windowW) / 2, c.eyeCenterY - _windowH / 2, _windowW, _windowH);
+
+extension<T> on T {
+  R let<R>(R Function(T) f) => f(this);
+}
+
+// --- Drawings -------------------------------------------------------------
+// Simple original shapes in the 100 x 133 grid. `front: false` is drawn
+// under the eye photo, `front: true` over it.
+
+class _CharacterPainter extends CustomPainter {
+  _CharacterPainter(this.character, {required this.front});
+
+  final ChristmasCharacter character;
+  final bool front;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final d = _Draw(canvas, size.width / _gridW);
+    switch (character) {
+      case ChristmasCharacter.snowman:
+        front ? _snowmanFront(d) : _snowmanBack(d);
+      case ChristmasCharacter.gingerbread:
+        front ? _gingerFront(d) : _gingerBack(d);
+      case ChristmasCharacter.reindeer:
+        front ? _reindeerFront(d) : _reindeerBack(d);
+      case ChristmasCharacter.elf:
+        front ? _elfFront(d) : _elfBack(d);
+      case ChristmasCharacter.santa:
+        front ? _santaFront(d) : _santaBack(d);
+      case ChristmasCharacter.penguin:
+        front ? _penguinFront(d) : _penguinBack(d);
+      case ChristmasCharacter.turkey:
+        front ? _turkeyFront(d) : _turkeyBack(d);
+    }
+  }
+
+  void _frame(_Draw d, Color color) =>
+      d.rrectStroke(_windowRect(character), _windowH / 2, color, 1.8);
+
+  // Snowman
+  void _snowmanBack(_Draw d) {
+    d.line(const Offset(24, 92), const Offset(6, 76), _C.branch, 2.5);
+    d.line(const Offset(11, 80), const Offset(4, 82), _C.branch, 2);
+    d.line(const Offset(76, 92), const Offset(94, 76), _C.branch, 2.5);
+    d.line(const Offset(89, 80), const Offset(96, 82), _C.branch, 2);
+    d.circle(const Offset(50, 101), 31, _C.snow, stroke: _C.snowShade);
+    d.circle(const Offset(50, 46), 28, _C.snow, stroke: _C.snowShade);
+    for (final y in [94.0, 106, 118]) {
+      d.circle(Offset(50, y), 2.6, _C.coal);
+    }
+  }
+
+  void _snowmanFront(_Draw d) {
+    _frame(d, _C.coal);
+    d.rrect(const Rect.fromLTRB(33, 0, 67, 18), 1.5, _C.hat);
+    d.rrect(const Rect.fromLTRB(33, 12, 67, 17), 0, _C.red);
+    d.rrect(const Rect.fromLTRB(24, 17, 76, 22), 2, _C.hat);
+    d.oval(const Rect.fromLTWH(58, 10, 6, 3.5), _C.holly);
+    d.oval(const Rect.fromLTWH(63, 9, 6, 3.5), _C.holly);
+    d.circle(const Offset(63.5, 13), 1.6, _C.berry);
+    d.circle(const Offset(33, 60), 3.5, _C.cheek);
+    d.circle(const Offset(67, 60), 3.5, _C.cheek);
+    d.path([const Offset(50, 59), const Offset(67, 62.5), const Offset(50, 66)], _C.carrot);
+    for (final p in const [Offset(40, 66), Offset(45, 68.5), Offset(50, 69.5), Offset(55, 68.5), Offset(60, 66)]) {
+      d.circle(p, 1.3, _C.coal);
+    }
+    d.rrect(const Rect.fromLTRB(27, 72, 73, 79), 3, _C.red);
+    d.rrect(const Rect.fromLTRB(57, 75, 65, 95), 2, _C.red);
+    for (final x in [33.0, 41, 49]) {
+      d.line(Offset(x, 72.5), Offset(x, 78.5), _C.snow, 1.2);
+    }
+    d.line(const Offset(57.5, 86), const Offset(64.5, 86), _C.snow, 1.2);
+  }
+
+  // Gingerbread
+  void _gingerBack(_Draw d) {
+    d.line(const Offset(32, 78), const Offset(10, 93), _C.ginger, 15);
+    d.line(const Offset(68, 78), const Offset(90, 93), _C.ginger, 15);
+    d.line(const Offset(41, 108), const Offset(35, 126), _C.ginger, 17);
+    d.line(const Offset(59, 108), const Offset(65, 126), _C.ginger, 17);
+    d.rrect(const Rect.fromLTRB(28, 62, 72, 116), 16, _C.ginger);
+    d.circle(const Offset(50, 42), 29, _C.ginger);
+  }
+
+  void _gingerFront(_Draw d) {
+    _frame(d, _C.icing);
+    d.zigzag(const Offset(9, 86), const Offset(17, 97), _C.icing);
+    d.zigzag(const Offset(83, 97), const Offset(91, 86), _C.icing);
+    d.zigzag(const Offset(29, 124), const Offset(41, 128), _C.icing);
+    d.zigzag(const Offset(59, 128), const Offset(71, 124), _C.icing);
+    d.circle(const Offset(50, 78), 3.2, _C.red);
+    d.circle(const Offset(50, 90), 3.2, _C.holly);
+    d.circle(const Offset(50, 102), 3.2, _C.red);
+    d.circle(const Offset(30, 57), 3, _C.cheek);
+    d.circle(const Offset(70, 57), 3, _C.cheek);
+    d.arc(const Rect.fromLTRB(40, 52, 60, 66), 0.2 * math.pi, 0.6 * math.pi, _C.icing, 1.8);
+  }
+
+  // Reindeer
+  void _reindeerBack(_Draw d) {
+    for (final side in [-1.0, 1.0]) {
+      Offset m(double x, double y) => Offset(50 + side * (50 - x), y);
+      d.line(m(38, 30), m(25, 2), _C.antler, 3.5);
+      d.line(m(31, 16), m(15, 11), _C.antler, 3);
+      d.line(m(28, 9), m(36, 0), _C.antler, 3);
+      d.rotatedOval(m(19, 40), 18, 8.5, side * -0.45, _C.fur);
+      d.rotatedOval(m(19, 40), 10, 4, side * -0.45, _C.furLight);
+    }
+    d.oval(Rect.fromCenter(center: const Offset(50, 62), width: 62, height: 70), _C.fur);
+    d.oval(Rect.fromCenter(center: const Offset(50, 87), width: 34, height: 24), _C.furLight);
+  }
+
+  void _reindeerFront(_Draw d) {
+    _frame(d, _C.furDark);
+    d.circle(const Offset(50, 80), 7.5, _C.rudolph);
+    d.circle(const Offset(47.5, 77.5), 2, Colors.white70);
+    d.arc(const Rect.fromLTRB(43, 86, 57, 96), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.6);
+    d.rrect(const Rect.fromLTRB(29, 102, 71, 109), 3, _C.holly);
+    d.circle(const Offset(50, 113), 5, _C.gold);
+    d.line(const Offset(46, 114), const Offset(54, 114), _C.goldDark, 1);
+  }
+
+  // Elf
+  void _elfBack(_Draw d) {
+    d.path([const Offset(26, 52), const Offset(5, 38), const Offset(27, 68)], _C.skin);
+    d.path([const Offset(74, 52), const Offset(95, 38), const Offset(73, 68)], _C.skin);
+    final collar = <Offset>[const Offset(18, 92)];
+    for (var i = 0; i <= 8; i++) {
+      collar.add(Offset(18 + i * 8, i.isEven ? 104 : 90));
+    }
+    collar.add(const Offset(82, 92));
+    d.circle(const Offset(50, 62), 27, _C.skin);
+    d.rrect(const Rect.fromLTRB(26, 92, 74, 133), 10, _C.elfGreen);
+    d.path(collar, _C.red);
+  }
+
+  void _elfFront(_Draw d) {
+    _frame(d, _C.elfGreenDark);
+    final hat = Path()
+      ..moveTo(19, 47)
+      ..quadraticBezierTo(38, 8, 90, 7)
+      ..quadraticBezierTo(70, 24, 81, 47)
+      ..close();
+    d.pathRaw(hat, _C.elfGreen);
+    d.rrect(const Rect.fromLTRB(17, 40, 83, 48), 4, _C.red);
+    d.circle(const Offset(90, 7), 4.5, _C.gold);
+    d.circle(const Offset(32, 74), 3.5, _C.cheek);
+    d.circle(const Offset(68, 74), 3.5, _C.cheek);
+    d.circle(const Offset(50, 73), 2.8, _C.skinDark);
+    d.arc(const Rect.fromLTRB(42, 72, 58, 84), 0.2 * math.pi, 0.6 * math.pi, _C.mouth, 1.6);
+  }
+
+  // Santa
+  void _santaBack(_Draw d) {
+    for (final p in const [
+      Offset(24, 62),
+      Offset(76, 62),
+      Offset(26, 78),
+      Offset(74, 78),
+      Offset(36, 90),
+      Offset(64, 90),
+      Offset(50, 95),
+    ]) {
+      d.circle(p, 14, _C.snow, stroke: _C.snowShade);
+    }
+    d.circle(const Offset(50, 58), 29, _C.skin);
+    d.rrect(const Rect.fromLTRB(24, 104, 76, 133), 12, _C.red);
+    d.rrect(const Rect.fromLTRB(24, 112, 76, 118), 0, _C.hat);
+    d.rrect(const Rect.fromLTRB(45, 111, 55, 119), 1.5, _C.gold);
+  }
+
+  void _santaFront(_Draw d) {
+    _frame(d, _C.furDark);
+    final hat = Path()
+      ..moveTo(22, 42)
+      ..quadraticBezierTo(44, 0, 76, 10)
+      ..quadraticBezierTo(91, 16, 90, 27)
+      ..lineTo(78, 42)
+      ..close();
+    d.pathRaw(hat, _C.red);
+    d.rrect(const Rect.fromLTRB(17, 36, 83, 45), 4.5, _C.snow);
+    d.circle(const Offset(90, 28), 6, _C.snow);
+    d.circle(const Offset(50, 71), 4, _C.santaNose);
+    d.oval(Rect.fromCenter(center: const Offset(42, 77), width: 18, height: 8), _C.snow);
+    d.oval(Rect.fromCenter(center: const Offset(58, 77), width: 18, height: 8), _C.snow);
+    d.circle(const Offset(30, 70), 3.5, _C.cheek);
+    d.circle(const Offset(70, 70), 3.5, _C.cheek);
+  }
+
+  // Penguin
+  void _penguinBack(_Draw d) {
+    d.rotatedOval(const Offset(14, 84), 14, 40, 0.3, _C.penguin);
+    d.rotatedOval(const Offset(86, 84), 14, 40, -0.3, _C.penguin);
+    d.oval(Rect.fromCenter(center: const Offset(50, 76), width: 78, height: 108), _C.penguin);
+    d.oval(Rect.fromCenter(center: const Offset(50, 88), width: 54, height: 80), _C.snow);
+    d.oval(Rect.fromCenter(center: const Offset(50, 47), width: 66, height: 40), _C.snow);
+    d.oval(Rect.fromCenter(center: const Offset(39, 129), width: 16, height: 7), _C.carrot);
+    d.oval(Rect.fromCenter(center: const Offset(61, 129), width: 16, height: 7), _C.carrot);
+  }
+
+  void _penguinFront(_Draw d) {
+    _frame(d, _C.penguin);
+    final beanie = Path()
+      ..moveTo(28, 26)
+      ..quadraticBezierTo(50, 2, 72, 26)
+      ..close();
+    d.pathRaw(beanie, _C.red);
+    d.rrect(const Rect.fromLTRB(26, 22, 74, 28), 3, _C.snow);
+    d.circle(const Offset(50, 10), 5, _C.snow);
+    d.path([const Offset(44, 61), const Offset(56, 61), const Offset(50, 69)], _C.carrot);
+    d.rrect(const Rect.fromLTRB(25, 71, 75, 78), 3, _C.red);
+    d.rrect(const Rect.fromLTRB(60, 74, 67, 92), 2, _C.red);
+    d.line(const Offset(60.5, 86), const Offset(66.5, 86), _C.snow, 1.2);
+  }
+
+  // Turkey
+  void _turkeyBack(_Draw d) {
+    const colors = [_C.red, _C.carrot, _C.gold, _C.fur, _C.gold, _C.carrot, _C.red];
+    for (var i = 0; i < colors.length; i++) {
+      final angle = -1.25 + i * (2.5 / (colors.length - 1));
+      d.canvas.save();
+      d.canvas.translate(50 * d.u, 74 * d.u);
+      d.canvas.rotate(angle);
+      d.canvas.drawOval(
+        Rect.fromLTWH(-8 * d.u, -64 * d.u, 16 * d.u, 50 * d.u),
+        Paint()..color = colors[i],
+      );
+      d.canvas.restore();
+    }
+    d.line(const Offset(43, 120), const Offset(40, 131), _C.carrot, 2.5);
+    d.line(const Offset(57, 120), const Offset(60, 131), _C.carrot, 2.5);
+    d.oval(Rect.fromCenter(center: const Offset(50, 98), width: 52, height: 50), _C.fur);
+    d.circle(const Offset(50, 57), 28, _C.turkeyHead);
+  }
+
+  void _turkeyFront(_Draw d) {
+    _frame(d, _C.furDark);
+    d.path([const Offset(45, 69), const Offset(55, 69), const Offset(50, 77)], _C.gold);
+    d.oval(Rect.fromCenter(center: const Offset(55, 80), width: 5, height: 13), _C.rudolph);
+    d.arc(const Rect.fromLTRB(30, 84, 70, 108), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.5);
+  }
+
+  @override
+  bool shouldRepaint(_CharacterPainter old) => old.character != character || old.front != front;
+}
+
+/// Draws in grid units (scaled by [u]).
+class _Draw {
+  _Draw(this.canvas, this.u);
+
+  final Canvas canvas;
+  final double u;
+
+  Offset _p(Offset o) => Offset(o.dx * u, o.dy * u);
+  Rect _r(Rect r) => Rect.fromLTRB(r.left * u, r.top * u, r.right * u, r.bottom * u);
+
+  void circle(Offset c, double r, Color color, {Color? stroke}) {
+    canvas.drawCircle(_p(c), r * u, Paint()..color = color);
+    if (stroke != null) {
+      canvas.drawCircle(
+        _p(c),
+        r * u,
+        Paint()
+          ..color = stroke
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8 * u,
+      );
+    }
+  }
+
+  void oval(Rect r, Color color) => canvas.drawOval(_r(r), Paint()..color = color);
+
+  void rotatedOval(Offset c, double w, double h, double angle, Color color) {
+    canvas.save();
+    canvas.translate(c.dx * u, c.dy * u);
+    canvas.rotate(angle);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w * u, height: h * u), Paint()..color = color);
+    canvas.restore();
+  }
+
+  void rrect(Rect r, double radius, Color color) =>
+      canvas.drawRRect(RRect.fromRectAndRadius(_r(r), Radius.circular(radius * u)), Paint()..color = color);
+
+  void rrectStroke(Rect r, double radius, Color color, double width) => canvas.drawRRect(
+        RRect.fromRectAndRadius(_r(r), Radius.circular(radius * u)),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * u,
+      );
+
+  void line(Offset a, Offset b, Color color, double width) => canvas.drawLine(
+        _p(a),
+        _p(b),
+        Paint()
+          ..color = color
+          ..strokeWidth = width * u
+          ..strokeCap = StrokeCap.round,
+      );
+
+  void arc(Rect r, double start, double sweep, Color color, double width) => canvas.drawArc(
+        _r(r),
+        start,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * u
+          ..strokeCap = StrokeCap.round,
+      );
+
+  void path(List<Offset> points, Color color) {
+    final p = Path()..moveTo(points.first.dx * u, points.first.dy * u);
+    for (final o in points.skip(1)) {
+      p.lineTo(o.dx * u, o.dy * u);
+    }
+    canvas.drawPath(p..close(), Paint()..color = color);
+  }
+
+  /// [path] is in grid units.
+  void pathRaw(Path path, Color color) =>
+      canvas.drawPath(path.transform(Matrix4.diagonal3Values(u, u, 1).storage), Paint()..color = color);
+
+  /// A wavy icing line from [a] to [b].
+  void zigzag(Offset a, Offset b, Color color) {
+    const steps = 6;
+    final dir = b - a;
+    final normal = Offset(-dir.dy, dir.dx) / dir.distance * 1.6;
+    final p = Path()..moveTo(a.dx * u, a.dy * u);
+    for (var i = 1; i <= steps; i++) {
+      final o = a + dir * (i / steps) + (i.isOdd ? normal : -normal);
+      p.lineTo(o.dx * u, o.dy * u);
+    }
+    canvas.drawPath(
+      p,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4 * u
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+}
+
+class _C {
+  static const snow = Color(0xFFF7FAFC);
+  static const snowShade = Color(0xFFB0BEC5);
+  static const coal = Color(0xFF263238);
+  static const branch = Color(0xFF6D4C41);
+  static const hat = Color(0xFF212121);
+  static const red = Color(0xFFD32F2F);
+  static const holly = Color(0xFF2E7D32);
+  static const berry = Color(0xFFE53935);
+  static const cheek = Color(0x99F48FB1);
+  static const carrot = Color(0xFFFB8C00);
+  static const ginger = Color(0xFFB0662E);
+  static const icing = Color(0xFFFFFFFF);
+  static const antler = Color(0xFF795548);
+  static const fur = Color(0xFF8D6E63);
+  static const furLight = Color(0xFFD7CCC8);
+  static const furDark = Color(0xFF4E342E);
+  static const rudolph = Color(0xFFE53935);
+  static const gold = Color(0xFFFBC02D);
+  static const goldDark = Color(0xFFF57F17);
+  static const skin = Color(0xFFF5CBA7);
+  static const skinDark = Color(0xFFE8A87C);
+  static const mouth = Color(0xFF8D4F3A);
+  static const elfGreen = Color(0xFF2E7D32);
+  static const elfGreenDark = Color(0xFF1B5E20);
+  static const santaNose = Color(0xFFEF9A9A);
+  static const penguin = Color(0xFF263238);
+  static const turkeyHead = Color(0xFFA1887F);
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:http/http.dart' as http;
 
@@ -55,13 +56,11 @@ class Api {
     return (body as List).map((q) => Question.fromJson(q as Map<String, dynamic>)).toList();
   }
 
-  Future<Question> addQuestion({required String answer, required List<String> choices}) async =>
-      Question.fromJson(_decode(await _client.post(_uri('/questions'),
-          headers: _headers, body: jsonEncode({'answer': answer, 'choices': choices}))));
+  Future<Question> addQuestion(QuestionInput input) async => Question.fromJson(
+      _decode(await _client.post(_uri('/questions'), headers: _headers, body: jsonEncode(input.toJson()))));
 
-  Future<Question> updateQuestion(int id, {required String answer, required List<String> choices}) async =>
-      Question.fromJson(_decode(await _client.patch(_uri('/questions/$id'),
-          headers: _headers, body: jsonEncode({'answer': answer, 'choices': choices}))));
+  Future<Question> updateQuestion(int id, QuestionInput input) async => Question.fromJson(
+      _decode(await _client.patch(_uri('/questions/$id'), headers: _headers, body: jsonEncode(input.toJson()))));
 
   /// Always true (it throws on failure) - a value so callers can tell
   /// success from a null "it failed" result.
@@ -70,19 +69,31 @@ class Api {
     return true;
   }
 
+  /// The full face photo (shown at the reveal).
+  Future<Question> uploadFace(int id, Uint8List bytes) => _uploadPhoto('/questions/$id/face', bytes);
+
+  /// The eyes cropped out of the face (shown during the question).
+  Future<Question> uploadEyes(int id, Uint8List bytes) => _uploadPhoto('/questions/$id/eyes', bytes);
+
   /// Times out instead of hanging forever on a bad phone connection, so the
   /// editor's Save always comes back with an answer.
-  Future<Question> uploadQuestionPhoto(int id, Uint8List bytes) async {
+  Future<Question> _uploadPhoto(String path, Uint8List bytes) async {
     final http.Response response;
     try {
       response = await _client
-          .put(_uri('/questions/$id/photo'),
-              headers: {..._headers, 'Content-Type': 'application/octet-stream'}, body: bytes)
+          .put(_uri(path), headers: {..._headers, 'Content-Type': 'application/octet-stream'}, body: bytes)
           .timeout(const Duration(seconds: 60));
     } on TimeoutException {
       throw ApiException("L'envoi de la photo a pris trop de temps. Réessaie.", 'timeout');
     }
     return Question.fromJson(_decode(response));
+  }
+
+  /// A photo's bytes (e.g. a face photo, to adjust its eye crop).
+  Future<Uint8List> downloadPhoto(String photoId) async {
+    final response = await _client.get(Uri.parse(BackendConfig.photoUrl(photoId)));
+    if (response.statusCode != 200) throw ApiException('Photo introuvable.');
+    return response.bodyBytes;
   }
 
   Future<({String code, String hostKey, int questionCount})> createGame({
@@ -114,4 +125,21 @@ class Api {
     }
     return body;
   }
+}
+
+/// What the question editor sends for a question.
+class QuestionInput {
+  const QuestionInput({required this.answer, required this.choices, this.eyeRect, this.character});
+
+  final String answer;
+  final List<String> choices;
+  final Rect? eyeRect;
+  final String? character;
+
+  Map<String, Object?> toJson() => {
+        'answer': answer,
+        'choices': choices,
+        'eyeRect': eyeRectToJson(eyeRect),
+        'character': character,
+      };
 }

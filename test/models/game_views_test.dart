@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zyeux/models/game_views.dart';
+import 'package:zyeux/widgets/characters.dart';
 
 // Payloads shaped like backend/src/game-logic.ts's hostView/playerView, so
 // a change to either side that breaks the other fails here.
@@ -17,6 +18,7 @@ void main() {
         'number': 2,
         'count': 10,
         'photoId': 'abc',
+        'character': 'reindeer',
         'choices': ['Alex', 'Bea', 'Cam', 'Dom'],
         'remainingMs': 15000,
       },
@@ -27,6 +29,8 @@ void main() {
     expect(view.question!.choices, hasLength(4));
     expect(view.question!.endsAt, now.add(const Duration(seconds: 15)));
     expect(view.correctIndex, isNull);
+    expect(view.facePhotoId, isNull);
+    expect(view.question!.character, ChristmasCharacter.reindeer);
   });
 
   test('host view at the reveal', () {
@@ -38,12 +42,20 @@ void main() {
       'players': [
         {'name': 'Alex', 'score': 1750, 'lastPoints': 750, 'streak': 2, 'connected': true},
       ],
-      'question': {'number': 2, 'count': 10, 'photoId': 'abc', 'choices': ['A', 'B'], 'remainingMs': 0},
+      'question': {
+        'number': 2,
+        'count': 10,
+        'photoId': 'abc',
+        'character': 'elf',
+        'choices': ['A', 'B'],
+        'remainingMs': 0,
+      },
       'answeredCount': 1,
-      'reveal': {'correctIndex': 1, 'counts': [0, 1]},
+      'reveal': {'correctIndex': 1, 'facePhotoId': 'face', 'counts': [0, 1]},
     }, now);
     expect(view.correctIndex, 1);
     expect(view.counts, [0, 1]);
+    expect(view.facePhotoId, 'face');
     expect(view.players.single.lastPoints, 750);
   });
 }

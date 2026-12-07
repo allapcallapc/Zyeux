@@ -1,42 +1,74 @@
 import 'dart:js_interop';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:web/web.dart' as web;
 
-/// Photos at or under this size are uploaded as they are.
-const _maxUntouchedBytes = 1500 * 1024;
+/// Photos at or under this size are decoded at full size; bigger ones (a
+/// Galaxy A17 takes 50 MP / ~10 MB shots) are scaled down while decoding.
+const _maxFullDecodeBytes = 1500 * 1024;
 
-/// Width big photos are scaled down to: plenty for a TV.
-const _targetWidth = 1600;
+/// Width big face photos are scaled down to: plenty for a TV.
+const _faceWidth = 1600;
 
-/// Shrinks a big phone photo (a Galaxy A17 takes 50 MP / ~10 MB shots)
-/// before upload, using the browser's own image decoder
-/// (createImageBitmap + OffscreenCanvas) - fast and light on a phone, and
-/// it applies the photo's EXIF rotation.
-///
-/// image_picker's own `maxWidth` resize draws the full-size photo on a
-/// regular canvas first, which phones choke on: the save then never
-/// finished. Falls back to the original bytes if the browser can't do it.
-Future<Uint8List> prepareEyePhoto(Uint8List bytes) async {
-  if (bytes.length <= _maxUntouchedBytes) return bytes;
-  try {
-    final blob = web.Blob(<web.BlobPart>[bytes.toJS].toJS);
-    final bitmap = await web.window
-        .createImageBitmap(
-          blob,
-          web.ImageBitmapOptions(resizeWidth: _targetWidth, resizeQuality: 'high'),
-        )
-        .toDart;
-    final canvas = web.OffscreenCanvas(bitmap.width, bitmap.height);
-    final context = canvas.getContext('2d')! as web.OffscreenCanvasRenderingContext2D;
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    final jpeg = await canvas
-        .convertToBlob(web.ImageEncodeOptions(type: 'image/jpeg', quality: 0.85))
-        .toDart;
-    final buffer = await jpeg.arrayBuffer().toDart;
-    return buffer.toDart.asUint8List();
-  } catch (_) {
-    return bytes;
-  }
+/// Widest the cropped eyes get.
+const _eyesMaxWidth = 900;
+
+/// A face photo ready to crop: re-encoded as a plain JPEG with its EXIF
+/// rotation applied, so the eye rectangle means the same thing in the
+/// editor, in the crop and in the game.
+typedef FacePhoto = ({Uint8List bytes, int width, int height});
+
+/// Decodes and re-encodes a picked (or downloaded) face photo with the
+/// browser's own decoder (createImageBitmap + OffscreenCanvas): fast and
+/// light on a phone. image_picker's own `maxWidth` resize drew the
+/// full-size photo on a regular canvas, which phones choked on.
+Future<FacePhoto> prepareFacePhoto(Uint8List bytes) async {
+  final blob = web.Blob(<web.BlobPart>[bytes.toJS].toJS);
+  final bitmap = await web.window
+      .createImageBitmap(
+        blob,
+        bytes.length > _maxFullDecodeBytes
+            ? web.ImageBitmapOptions(resizeWidth: _faceWidth, resizeQuality: 'high')
+            : web.ImageBitmapOptions(),
+      )
+      .toDart;
+  return (bytes: await _encodeJpeg(bitmap, 0.9), width: bitmap.width, height: bitmap.height);
+}
+
+/// Cuts [rect] (fractions of the photo's size) out of [face] and returns it
+/// as a JPEG: the eyes players see during a question.
+Future<Uint8List> cropEyes(FacePhoto face, Rect rect) async {
+  final blob = web.Blob(<web.BlobPart>[face.bytes.toJS].toJS);
+  final sx = (rect.left * face.width).round().clamp(0, face.width - 1);
+  final sy = (rect.top * face.height).round().clamp(0, face.height - 1);
+  final sw = (rect.width * face.width).round().clamp(1, face.width - sx);
+  final sh = (rect.height * face.height).round().clamp(1, face.height - sy);
+  final outWidth = math.min(sw, _eyesMaxWidth);
+  final bitmap = await web.window
+      .createImageBitmap(
+        blob,
+        sx.toJS,
+        sy,
+        sw,
+        sh,
+        web.ImageBitmapOptions(
+          resizeWidth: outWidth,
+          resizeHeight: (sh * outWidth / sw).round(),
+          resizeQuality: 'high',
+        ),
+      )
+      .toDart;
+  return _encodeJpeg(bitmap, 0.88);
+}
+
+Future<Uint8List> _encodeJpeg(web.ImageBitmap bitmap, double quality) async {
+  final canvas = web.OffscreenCanvas(bitmap.width, bitmap.height);
+  final context = canvas.getContext('2d')! as web.OffscreenCanvasRenderingContext2D;
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  final jpeg = await canvas.convertToBlob(web.ImageEncodeOptions(type: 'image/jpeg', quality: quality)).toDart;
+  final buffer = await jpeg.arrayBuffer().toDart;
+  return buffer.toDart.asUint8List();
 }

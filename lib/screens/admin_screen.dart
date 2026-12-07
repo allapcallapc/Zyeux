@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 import '../models/question.dart';
 import '../services/admin_auth.dart';
 import '../services/api.dart';
+import '../widgets/characters.dart';
 import '../widgets/eye_photo.dart';
 import 'question_editor_screen.dart';
 
@@ -226,14 +227,20 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
                       Card(
                         child: ListTile(
                           leading: SizedBox(
-                            width: 96,
-                            height: 48,
+                            width: 48,
                             child: q.photoId == null
                                 ? const Icon(Icons.add_a_photo)
-                                : EyePhoto(photoId: q.photoId!, radius: 8),
+                                : CharacterFrame(
+                                    character: ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
+                                    eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
+                                  ),
                           ),
                           title: Text(q.answer),
-                          subtitle: Text(q.choices.isEmpty ? 'Autres choix : au hasard' : 'Autres choix : ${q.choices.join(', ')}'),
+                          subtitle: Text([
+                            if (q.needsCrop) '⚠ Place le cadre sur les yeux',
+                            ChristmasCharacter.fromName(q.character)?.label ?? 'Personnage au hasard',
+                            q.choices.isEmpty ? 'autres choix au hasard' : 'autres choix : ${q.choices.join(', ')}',
+                          ].join(' · ')),
                           onTap: () => _edit(q),
                         ),
                       ),

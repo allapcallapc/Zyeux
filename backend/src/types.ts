@@ -8,6 +8,19 @@ export interface QuestionRow {
   choices: string;
   photo_key: string | null;
   photo_content_type: string | null;
+  face_key: string | null;
+  face_content_type: string | null;
+  /** JSON EyeRect, or null. */
+  eye_rect: string | null;
+  character: string | null;
+}
+
+/** Where the eyes are in the face photo, in fractions of its size. */
+export interface EyeRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** A question as returned by the API. */
@@ -18,8 +31,14 @@ export interface Question {
   /** The other names offered (never the answer, at most 3). Empty: picked
    * at random from the other questions' names when a game starts. */
   choices: string[];
-  /** The eye photo, at GET /photos/:photoId - null until one is uploaded. */
+  /** The cropped eyes, at GET /photos/:photoId - null until uploaded. */
   photoId: string | null;
+  /** The full face photo - null until uploaded. */
+  facePhotoId: string | null;
+  /** Where [photoId] was cut from the face photo; null = not cropped yet. */
+  eyeRect: EyeRect | null;
+  /** The Christmas character; null = a random one each game. */
+  character: string | null;
 }
 
 export interface Bindings {

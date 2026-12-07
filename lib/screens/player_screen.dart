@@ -4,6 +4,7 @@ import '../models/game_views.dart';
 import '../services/game_socket.dart';
 import '../services/player_session.dart';
 import '../widgets/answer_tile.dart';
+import '../widgets/characters.dart';
 import '../widgets/countdown.dart';
 import '../widgets/eye_photo.dart';
 
@@ -119,8 +120,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
               Countdown(endsAt: question.endsAt, size: 40),
             ]),
             const SizedBox(height: 8),
-            // Small copy of the TV's photo for guests far from the screen.
-            Expanded(flex: 2, child: EyePhoto(photoId: question.photoId)),
+            // Small copy of the TV's picture for guests far from the screen.
+            Expanded(
+              flex: 2,
+              child: Center(
+                child: CharacterFrame(
+                  character: question.character,
+                  eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
             for (final (i, name) in question.choices.indexed) ...[
               AnswerTile(index: i, label: name, onTap: () => socket.send({'type': 'answer', 'choice': i})),
@@ -129,10 +138,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ],
         );
       case Phase.reveal:
-        return view.wasCorrect
-            ? _message('Bravo! 🎉', '+${view.pointsWon} points')
-            : _message(view.myChoice == null ? 'Trop tard! ⏰' : 'Raté! 🙈',
-                'La bonne réponse: ${question?.choices[view.correctIndex ?? 0] ?? ''}');
+        final rightName = question?.choices[view.correctIndex ?? 0] ?? '';
+        final face = view.facePhotoId;
+        return Column(children: [
+          const SizedBox(height: 8),
+          if (face != null)
+            Expanded(child: AspectRatio(aspectRatio: 3 / 4, child: EyePhoto(photoId: face, fit: BoxFit.cover))),
+          const SizedBox(height: 12),
+          Text(rightName,
+              textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 16),
+          Text(
+            view.wasCorrect ? 'Bravo! 🎉 +${view.pointsWon} points' : (view.myChoice == null ? 'Trop tard! ⏰' : 'Raté! 🙈'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+        ]);
       case Phase.leaderboard:
         return _message('${_ordinal(view.rank)} place', '${view.score} points');
       case Phase.podium:

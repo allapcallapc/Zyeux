@@ -19,7 +19,7 @@ Public (players' phones, no passphrase):
 Admin (`Authorization: Bearer <API_PASSPHRASE>`):
 
 - `GET /health`
-- `GET/POST /questions` `{answer, choices?}`, `PATCH/DELETE /questions/:id`, `PUT /questions/:id/photo`
+- `GET/POST /questions` `{answer, choices?, eyeRect?, character?}`, `PATCH/DELETE /questions/:id`, `PUT /questions/:id/face` and `/eyes` (image body)
 - `POST /games` `{questionSeconds?, questionCount?}` -> `{code, hostKey, questionCount}`
 
 ## WebSocket protocol
