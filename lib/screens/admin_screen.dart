@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:web/web.dart' as web;
 
 import '../models/person.dart';
 import '../services/admin_auth.dart';
@@ -29,17 +29,15 @@ class _PassphraseScreen extends StatefulWidget {
 }
 
 class _PassphraseScreenState extends State<_PassphraseScreen> {
-  final _controller = TextEditingController();
+  web.HTMLInputElement? _input;
   bool _busy = false;
   bool _failed = false;
 
   Future<void> _submit() async {
+    final passphrase = (_input?.value ?? '').trim();
+    if (passphrase.isEmpty || _busy) return;
     setState(() => _busy = true);
-    // trim(): a password manager or a paste can add a trailing newline/space.
-    final ok = await context.read<AdminAuth>().signIn(_controller.text.trim());
-    // Tells the browser/password manager the login worked, so it offers to
-    // save the passphrase (and keeps it filled next time).
-    if (ok) TextInput.finishAutofillContext();
+    final ok = await context.read<AdminAuth>().signIn(passphrase);
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -56,31 +54,74 @@ class _PassphraseScreenState extends State<_PassphraseScreen> {
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              // AutofillGroup + autofillHints is what makes Flutter web
-              // expose this as a real password field to the browser's
-              // autofill and to password managers (Bitwarden...) - same
-              // fix as Frawly/Imprimur's connect screen. Without both,
-              // Flutter's canvas-rendered field is invisible to them.
-              AutofillGroup(
-                child: TextField(
-                  controller: _controller,
-                  obscureText: true,
-                  autofillHints: const [AutofillHints.password],
-                  keyboardType: TextInputType.visiblePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Phrase secrète',
-                    errorText: _failed ? 'Mauvaise phrase secrète (ou serveur injoignable).' : null,
-                  ),
-                  onSubmitted: (_) => _submit(),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Phrase secrète'),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 52,
+                child: _PassphraseInput(
+                  onCreated: (input) => _input = input,
+                  onEnter: _submit,
                 ),
               ),
+              if (_failed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Mauvaise phrase secrète (ou serveur injoignable).',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
               const SizedBox(height: 16),
               FilledButton(onPressed: _busy ? null : _submit, child: const Text('Entrer')),
             ]),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A real HTML `<input type="password">` instead of a Flutter TextField.
+///
+/// Flutter web draws its text fields on a canvas and only puts a hidden
+/// DOM input on the page while the field has focus. Opening Bitwarden's
+/// popup takes the focus away, Flutter removes that input, and the fill
+/// lands nowhere. (AutofillGroup + autofillHints, as in Frawly/Imprimur,
+/// only helps the inline menu / Ctrl+Shift+L, not the popup.) This input
+/// is always in the page, so every way of filling it works.
+class _PassphraseInput extends StatelessWidget {
+  const _PassphraseInput({required this.onCreated, required this.onEnter});
+
+  final void Function(web.HTMLInputElement input) onCreated;
+  final VoidCallback onEnter;
+
+  @override
+  Widget build(BuildContext context) {
+    return HtmlElementView.fromTagName(
+      tagName: 'input',
+      onElementCreated: (Object element) {
+        final input = element as web.HTMLInputElement;
+        input
+          ..type = 'password'
+          ..name = 'password'
+          ..id = 'zyeux-passphrase'
+          ..autocomplete = 'current-password'
+          ..placeholder = 'Phrase secrète';
+        input.style
+          ..width = '100%'
+          ..height = '100%'
+          ..boxSizing = 'border-box'
+          ..padding = '0 12px'
+          ..fontSize = '18px'
+          ..color = '#FAFAF7'
+          ..backgroundColor = 'rgba(255, 255, 255, 0.08)'
+          ..border = '1px solid rgba(255, 255, 255, 0.4)'
+          ..borderRadius = '8px'
+          ..outline = 'none';
+        input.onKeyDown.listen((event) {
+          if (event.key == 'Enter') onEnter();
+        });
+        onCreated(input);
+      },
     );
   }
 }

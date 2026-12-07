@@ -20,6 +20,10 @@ dependencies:
   qr_flutter: ^4.1.0
   # Picking an eye photo to upload (works in the browser too).
   image_picker: ^1.2.4
+  # The host passphrase field is a real HTML input (see
+  # lib/screens/admin_screen.dart's _PassphraseInput) so password managers
+  # can fill it.
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
