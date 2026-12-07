@@ -179,6 +179,64 @@ class _Question extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final revealing = view.phase == Phase.reveal;
+    final character = CharacterFrame(
+      character: question.character,
+      eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
+    );
+    // TV layout: the picture takes the whole height on the left, the
+    // answers are stacked on the right.
+    final picture = revealing
+        // The big moment: the character next to the full face and the name.
+        ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(child: character),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Icon(Icons.arrow_forward, size: 48),
+            ),
+            Flexible(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Flexible(
+                  child: AspectRatio(
+                    aspectRatio: 3 / 4,
+                    child: EyePhoto(photoId: view.facePhotoId ?? question.photoId, radius: 24, fit: BoxFit.cover),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  child: Text(
+                    question.choices[view.correctIndex ?? 0],
+                    style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: AppColors.gold),
+                  ),
+                ),
+              ]),
+            ),
+          ])
+        : Center(child: character);
+    final answers = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, name) in question.choices.indexed) ...[
+          SizedBox(
+            height: 84,
+            child: AnswerTile(
+              index: i,
+              label: name,
+              state: !revealing
+                  ? AnswerTileState.normal
+                  : i == view.correctIndex
+                      ? AnswerTileState.correct
+                      : AnswerTileState.wrong,
+              trailing: revealing
+                  ? Text('${view.counts?[i] ?? 0}',
+                      style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold))
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -186,70 +244,18 @@ class _Question extends StatelessWidget {
           Text('Question ${question.number}/${question.count}', style: const TextStyle(fontSize: 28)),
           const Spacer(),
           if (!revealing) ...[
-            Text('${view.answeredCount}/${view.players.length} réponses  ', style: const TextStyle(fontSize: 24)),
+            if (view.players.isNotEmpty)
+              Text('${view.answeredCount}/${view.players.length} réponses  ', style: const TextStyle(fontSize: 24)),
             Countdown(endsAt: question.endsAt, size: 72),
           ],
         ]),
         const SizedBox(height: 16),
         Expanded(
-          child: revealing
-              // The big moment: the character next to the full face and the name.
-              ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  CharacterFrame(
-                    character: question.character,
-                    eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
-                  ),
-                  const SizedBox(width: 24),
-                  const Icon(Icons.arrow_forward, size: 48),
-                  const SizedBox(width: 24),
-                  Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Expanded(
-                      child: AspectRatio(
-                        aspectRatio: 3 / 4,
-                        child: EyePhoto(
-                          photoId: view.facePhotoId ?? question.photoId,
-                          radius: 24,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      question.choices[view.correctIndex ?? 0],
-                      style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: AppColors.gold),
-                    ),
-                  ]),
-                ])
-              : Center(
-                  child: CharacterFrame(
-                    character: question.character,
-                    eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
-                  ),
-                ),
-        ),
-        const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          childAspectRatio: 6,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          children: [
-            for (final (i, name) in question.choices.indexed)
-              AnswerTile(
-                index: i,
-                label: name,
-                state: !revealing
-                    ? AnswerTileState.normal
-                    : i == view.correctIndex
-                        ? AnswerTileState.correct
-                        : AnswerTileState.wrong,
-                trailing: revealing
-                    ? Text('${view.counts?[i] ?? 0}',
-                        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold))
-                    : null,
-              ),
-          ],
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(flex: 6, child: picture),
+            const SizedBox(width: 32),
+            Expanded(flex: 4, child: SingleChildScrollView(child: answers)),
+          ]),
         ),
         const SizedBox(height: 72), // room for the Next button
       ],
