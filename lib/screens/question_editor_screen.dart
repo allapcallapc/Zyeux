@@ -129,6 +129,27 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
     }
   }
 
+  Future<void> _rotate({required bool clockwise}) async {
+    final face = _face;
+    if (face == null) return;
+    setState(() => _loadingFace = true);
+    try {
+      final rotated = await rotateFace(face, clockwise: clockwise);
+      if (!mounted) return;
+      setState(() {
+        _setFace(rotated);
+        // The old box means nothing on the turned photo: start over.
+        _eyeRect = EyeCropper.initial(_faceSize!);
+        _faceChanged = true;
+        _cropChanged = true;
+      });
+    } catch (e) {
+      _showError('Impossible de tourner la photo : $e');
+    } finally {
+      if (mounted) setState(() => _loadingFace = false);
+    }
+  }
+
   void _showError(Object e) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
   }
@@ -308,11 +329,23 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         ),
         const Icon(Icons.zoom_in, size: 20),
       ]),
-      TextButton.icon(
-        onPressed: _pickPhoto,
-        icon: const Icon(Icons.photo_library_outlined),
-        label: const Text('Changer la photo'),
-      ),
+      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+        TextButton.icon(
+          onPressed: () => _rotate(clockwise: false),
+          icon: const Icon(Icons.rotate_left),
+          label: const Text('Tourner'),
+        ),
+        TextButton.icon(
+          onPressed: () => _rotate(clockwise: true),
+          icon: const Icon(Icons.rotate_right),
+          label: const Text('Tourner'),
+        ),
+        TextButton.icon(
+          onPressed: _pickPhoto,
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('Changer la photo'),
+        ),
+      ]),
     ]);
   }
 

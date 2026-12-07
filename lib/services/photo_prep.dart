@@ -76,3 +76,21 @@ Future<Uint8List> _encodeJpeg(web.ImageBitmap bitmap, double quality) async {
   final buffer = await jpeg.arrayBuffer().toDart;
   return buffer.toDart.asUint8List();
 }
+
+/// [face] turned by a quarter turn: clockwise when [clockwise], otherwise
+/// counter-clockwise. For photos that come out sideways.
+Future<FacePhoto> rotateFace(FacePhoto face, {required bool clockwise}) async {
+  final blob = web.Blob(<web.BlobPart>[face.bytes.toJS].toJS);
+  final bitmap = await web.window.createImageBitmap(blob).toDart;
+  final width = bitmap.height;
+  final height = bitmap.width;
+  final canvas = web.OffscreenCanvas(width, height);
+  final context = canvas.getContext('2d')! as web.OffscreenCanvasRenderingContext2D;
+  context.translate(width / 2, height / 2);
+  context.rotate((clockwise ? 1 : -1) * math.pi / 2);
+  context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+  bitmap.close();
+  final jpeg = await canvas.convertToBlob(web.ImageEncodeOptions(type: 'image/jpeg', quality: 0.9)).toDart;
+  final buffer = await jpeg.arrayBuffer().toDart;
+  return (bytes: buffer.toDart.asUint8List(), width: width, height: height);
+}
