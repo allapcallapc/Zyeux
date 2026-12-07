@@ -71,20 +71,32 @@ class CharacterFrame extends StatelessWidget {
 }
 
 /// Shows the part [rect] (fractions of the photo) of a photo whose
-/// width/height ratio is [imageAspect], scaled to fill its box - a live
-/// preview of the crop, before it's cut and uploaded.
+/// width/height ratio is [imageAspect], tilted by [angleDegrees] around its
+/// center and straightened, scaled to fill its box - a live preview of the
+/// crop, before it's cut and uploaded (photo_prep.dart's cropEyes).
 class CroppedImage extends StatelessWidget {
-  const CroppedImage({super.key, required this.image, required this.imageAspect, required this.rect});
+  const CroppedImage({
+    super.key,
+    required this.image,
+    required this.imageAspect,
+    required this.rect,
+    this.angleDegrees = 0,
+  });
 
   final ImageProvider image;
   final double imageAspect;
   final Rect rect;
+  final double angleDegrees;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       final shownW = box.maxWidth / rect.width;
       final shownH = shownW / imageAspect;
+      final transform = Matrix4.identity()
+        ..translate(box.maxWidth / 2, box.maxHeight / 2)
+        ..rotateZ(-angleDegrees * math.pi / 180)
+        ..translate(-rect.center.dx * shownW, -rect.center.dy * shownH);
       return ClipRect(
         child: OverflowBox(
           alignment: Alignment.topLeft,
@@ -92,8 +104,8 @@ class CroppedImage extends StatelessWidget {
           maxWidth: shownW,
           minHeight: shownH,
           maxHeight: shownH,
-          child: Transform.translate(
-            offset: Offset(-rect.left * shownW, -rect.top * shownH),
+          child: Transform(
+            transform: transform,
             child: Image(image: image, width: shownW, height: shownH, fit: BoxFit.fill),
           ),
         ),

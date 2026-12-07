@@ -41,30 +41,30 @@ Future<FacePhoto> prepareFacePhoto(Uint8List bytes) async {
   return (bytes: await _encodeJpeg(bitmap, 0.9), width: width, height: height);
 }
 
-/// Cuts [rect] (fractions of the photo's size) out of [face] and returns it
-/// as a JPEG: the eyes players see during a question.
-Future<Uint8List> cropEyes(FacePhoto face, Rect rect) async {
+/// Cuts [rect] (fractions of the photo's size), tilted by [angleDegrees]
+/// around its center, out of [face], straightened, as a JPEG: the eyes
+/// players see during a question.
+Future<Uint8List> cropEyes(FacePhoto face, Rect rect, {double angleDegrees = 0}) async {
   final blob = web.Blob(<web.BlobPart>[face.bytes.toJS].toJS);
-  final sx = (rect.left * face.width).round().clamp(0, face.width - 1);
-  final sy = (rect.top * face.height).round().clamp(0, face.height - 1);
-  final sw = (rect.width * face.width).round().clamp(1, face.width - sx);
-  final sh = (rect.height * face.height).round().clamp(1, face.height - sy);
-  final outWidth = math.min(sw, _eyesMaxWidth);
-  final bitmap = await web.window
-      .createImageBitmap(
-        blob,
-        sx.toJS,
-        sy,
-        sw,
-        sh,
-        web.ImageBitmapOptions(
-          resizeWidth: outWidth,
-          resizeHeight: (sh * outWidth / sw).round(),
-          resizeQuality: 'high',
-        ),
-      )
-      .toDart;
-  return _encodeJpeg(bitmap, 0.88);
+  final bitmap = await web.window.createImageBitmap(blob).toDart;
+  final boxW = rect.width * face.width;
+  final boxH = rect.height * face.height;
+  final outW = math.max(1, math.min(boxW, _eyesMaxWidth.toDouble()).round());
+  final outH = math.max(1, (boxH * outW / boxW).round());
+  final canvas = web.OffscreenCanvas(outW, outH);
+  final context = canvas.getContext('2d')! as web.OffscreenCanvasRenderingContext2D;
+  context.imageSmoothingQuality = 'high';
+  // Map the tilted box onto the output: scale to the output size, put the
+  // box's center in the middle, turn the photo back by the box's tilt.
+  context.scale(outW / boxW, outH / boxH);
+  context.translate(boxW / 2, boxH / 2);
+  context.rotate(-angleDegrees * math.pi / 180);
+  context.translate(-rect.center.dx * face.width, -rect.center.dy * face.height);
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  final jpeg = await canvas.convertToBlob(web.ImageEncodeOptions(type: 'image/jpeg', quality: 0.88)).toDart;
+  final buffer = await jpeg.arrayBuffer().toDart;
+  return buffer.toDart.asUint8List();
 }
 
 Future<Uint8List> _encodeJpeg(web.ImageBitmap bitmap, double quality) async {

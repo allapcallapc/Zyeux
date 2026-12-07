@@ -21,6 +21,9 @@ export interface EyeRect {
   y: number;
   w: number;
   h: number;
+  /** Tilt of the box in degrees, clockwise, turning around its center
+   * (for tilted heads). Missing = 0. */
+  angle?: number;
 }
 
 /** A question as returned by the API. */

@@ -228,11 +228,16 @@ function parseEyeRect(raw: unknown): EyeRect | null {
     }
   }
   if (!value || typeof value !== "object") return null;
-  const { x, y, w, h } = value as Record<string, unknown>;
+  const { x, y, w, h, angle } = value as Record<string, unknown>;
+  if (angle !== undefined && (typeof angle !== "number" || !Number.isFinite(angle) || Math.abs(angle) > 45)) {
+    return null;
+  }
   const ok = [x, y, w, h].every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1);
   if (!ok || (w as number) <= 0 || (h as number) <= 0) return null;
   if ((x as number) + (w as number) > 1.001 || (y as number) + (h as number) > 1.001) return null;
-  return { x: x as number, y: y as number, w: w as number, h: h as number };
+  const rect: EyeRect = { x: x as number, y: y as number, w: w as number, h: h as number };
+  if (typeof angle === "number" && angle !== 0) rect.angle = angle;
+  return rect;
 }
 
 function parseChoices(raw: string): string[] {
@@ -266,7 +271,7 @@ function parseQuestionBody(
   let eyeRect: string | null = null;
   if (b.eyeRect !== undefined && b.eyeRect !== null) {
     const rect = parseEyeRect(b.eyeRect);
-    if (!rect) return { error: "eyeRect must be {x, y, w, h} fractions of the photo.", code: "bad_eye_rect" };
+    if (!rect) return { error: "eyeRect must be {x, y, w, h} fractions of the photo (+ angle, -45..45).", code: "bad_eye_rect" };
     eyeRect = JSON.stringify(rect);
   }
   const character = b.character ?? null;

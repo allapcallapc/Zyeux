@@ -11,6 +11,7 @@ class Question {
     this.photoId,
     this.facePhotoId,
     this.eyeRect,
+    this.eyeAngle = 0,
     this.character,
   });
 
@@ -31,6 +32,9 @@ class Question {
   /// for questions from before the crop existed: the eyes are the whole
   /// photo until cropped.
   final Rect? eyeRect;
+
+  /// Tilt of the eye box, in degrees clockwise (for tilted heads).
+  final double eyeAngle;
 
   /// A ChristmasCharacter name; null = a random one each game.
   final String? character;
@@ -54,10 +58,11 @@ class Question {
               (rect['w'] as num).toDouble(),
               (rect['h'] as num).toDouble(),
             ),
+      eyeAngle: (rect?['angle'] as num?)?.toDouble() ?? 0,
       character: json['character'] as String?,
     );
   }
 }
 
-Map<String, double>? eyeRectToJson(Rect? r) =>
-    r == null ? null : {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height};
+Map<String, double>? eyeRectToJson(Rect? r, double angle) =>
+    r == null ? null : {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height, 'angle': angle};

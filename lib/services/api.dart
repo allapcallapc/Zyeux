@@ -129,17 +129,24 @@ class Api {
 
 /// What the question editor sends for a question.
 class QuestionInput {
-  const QuestionInput({required this.answer, required this.choices, this.eyeRect, this.character});
+  const QuestionInput({
+    required this.answer,
+    required this.choices,
+    this.eyeRect,
+    this.eyeAngle = 0,
+    this.character,
+  });
 
   final String answer;
   final List<String> choices;
   final Rect? eyeRect;
+  final double eyeAngle;
   final String? character;
 
   Map<String, Object?> toJson() => {
         'answer': answer,
         'choices': choices,
-        'eyeRect': eyeRectToJson(eyeRect),
+        'eyeRect': eyeRectToJson(eyeRect, eyeAngle),
         'character': character,
       };
 }

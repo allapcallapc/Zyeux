@@ -49,6 +49,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   FacePhoto? _face;
   MemoryImage? _faceImage;
   Rect? _eyeRect;
+  late double _eyeAngle = widget.question?.eyeAngle ?? 0;
   late ChristmasCharacter? _character = ChristmasCharacter.fromName(widget.question?.character);
 
   /// A new face photo was picked: upload it on save.
@@ -119,6 +120,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       setState(() {
         _setFace(face);
         _eyeRect = EyeCropper.initial(_faceSize!);
+        _eyeAngle = 0;
         _faceChanged = true;
         _cropChanged = true;
       });
@@ -140,6 +142,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         _setFace(rotated);
         // The old box means nothing on the turned photo: start over.
         _eyeRect = EyeCropper.initial(_faceSize!);
+        _eyeAngle = 0;
         _faceChanged = true;
         _cropChanged = true;
       });
@@ -171,6 +174,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           if (c.text.trim().isNotEmpty) c.text.trim(),
       ],
       eyeRect: _eyeRect,
+      eyeAngle: _eyeAngle,
       character: _character?.name,
     );
     setState(() => _busy = true);
@@ -179,7 +183,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           ? await widget.api.addQuestion(input)
           : await widget.api.updateQuestion(widget.question!.id, input);
       if (_faceChanged) await widget.api.uploadFace(saved.id, _face!.bytes);
-      if (_cropChanged) await widget.api.uploadEyes(saved.id, await cropEyes(_face!, _eyeRect!));
+      if (_cropChanged) await widget.api.uploadEyes(saved.id, await cropEyes(_face!, _eyeRect!, angleDegrees: _eyeAngle));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       _showError(e);
@@ -308,12 +312,32 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         image: face,
         imageSize: size,
         rect: rect,
+        angleDegrees: _eyeAngle,
         onDragging: (dragging) => setState(() => _dragging = dragging),
         onChanged: (r) => setState(() {
           _eyeRect = r;
           _cropChanged = true;
         }),
       ),
+      Row(children: [
+        const Tooltip(message: 'Incliner le cadre', child: Icon(Icons.rotate_left, size: 20)),
+        Expanded(
+          child: Slider(
+            value: _eyeAngle,
+            min: -30,
+            max: 30,
+            divisions: 60,
+            label: '${_eyeAngle.round()}°',
+            onChanged: (a) => setState(() {
+              _eyeAngle = a;
+              _cropChanged = true;
+            }),
+          ),
+        ),
+        const Tooltip(message: 'Incliner le cadre', child: Icon(Icons.rotate_right, size: 20)),
+      ]),
+      const Text('Inclinaison (si la tête est penchée)',
+          textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.white54)),
       Row(children: [
         const Icon(Icons.zoom_out, size: 20),
         Expanded(
@@ -362,7 +386,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
             character: preview,
             eyes: face == null || rect == null || size == null
                 ? const Center(child: Icon(Icons.visibility, color: Colors.white54))
-                : CroppedImage(image: face, imageAspect: size.aspectRatio, rect: rect),
+                : CroppedImage(image: face, imageAspect: size.aspectRatio, rect: rect, angleDegrees: _eyeAngle),
           ),
           if (_character == null)
             const Text('(exemple)', style: TextStyle(fontSize: 11, color: Colors.white54)),
