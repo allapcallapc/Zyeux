@@ -36,7 +36,19 @@ class _HostScreenState extends State<HostScreen> {
         setState(() => _noKey = true);
         return;
       }
-      final socket = GameSocket(code: widget.code, hostKey: key);
+      final socket = GameSocket(
+        code: widget.code,
+        hostKey: key,
+        // Anything the game refuses (e.g. starting with no players) shows
+        // up on the TV instead of silently doing nothing.
+        onMessage: (message) {
+          if (message['type'] == 'error' && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(_hostErrorText(message['code'], message['message']))),
+            );
+          }
+        },
+      );
       setState(() => _socket = socket);
       socket.connect();
     });
@@ -77,11 +89,23 @@ class _HostScreenState extends State<HostScreen> {
               ),
               floatingActionButton: view == null || view.phase == Phase.podium
                   ? null
-                  : FloatingActionButton.extended(
-                      onPressed: view.phase == Phase.lobby && view.players.isEmpty ? null : _next,
-                      icon: const Icon(Icons.arrow_forward),
-                      label: Text(_nextLabel(view)),
-                    ),
+                  : view.phase == Phase.lobby && view.players.isEmpty
+                      // A FloatingActionButton doesn't look disabled when
+                      // onPressed is null, so "Commencer" seemed broken
+                      // while nobody had joined. Say what it's waiting for.
+                      ? FloatingActionButton.extended(
+                          onPressed: null,
+                          backgroundColor: Colors.white12,
+                          foregroundColor: Colors.white70,
+                          elevation: 0,
+                          icon: const Icon(Icons.hourglass_empty),
+                          label: const Text('En attente de joueurs…'),
+                        )
+                      : FloatingActionButton.extended(
+                          onPressed: _next,
+                          icon: const Icon(Icons.arrow_forward),
+                          label: Text(_nextLabel(view)),
+                        ),
             );
           },
         ),
@@ -217,3 +241,8 @@ class _Podium extends StatelessWidget {
     );
   }
 }
+
+String _hostErrorText(Object? code, Object? fallback) => switch (code) {
+      'no_players' => 'Il faut au moins un joueur pour commencer.',
+      _ => '${fallback ?? 'Erreur'}',
+    };
