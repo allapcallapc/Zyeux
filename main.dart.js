@@ -29441,20 +29441,21 @@ s=r+1}r=B.d.hc(a,b)
 while(r!==-1){q=r===0?0:B.d.CU(a,"\n",r-1)+1
 if(c===r-q)return q
 r=B.d.ka(a,b,r+1)}return null},
-Jl(a){var s=0,r=A.K(t.jP),q,p,o,n,m
+Jl(a){var s=0,r=A.K(t.jP),q,p,o,n,m,l,k,j
 var $async$Jl=A.L(function(b,c){if(b===1)return A.H(c,r)
-for(;;)switch(s){case 0:n=v.G
-m=new n.Blob(A.b([a],t.jl))
-n=n.window
+for(;;)switch(s){case 0:l=v.G
+k=new l.Blob(A.b([a],t.jl))
+l=l.window
 p=a.length>1536e3?{resizeWidth:1600,resizeQuality:"high"}:{}
 s=3
-return A.B(A.cI(n.createImageBitmap(m,p),t.m),$async$Jl)
+return A.B(A.cI(l.createImageBitmap(k,p),t.m),$async$Jl)
 case 3:o=c
+n=o.width
+m=o.height
+j=A
 s=4
 return A.B(A.J6(o,0.9),$async$Jl)
-case 4:p=c
-n=o.width
-q=new A.XD(p,o.height,n)
+case 4:q=new j.XD(c,m,n)
 s=1
 break
 case 1:return A.I(q,r)}})
