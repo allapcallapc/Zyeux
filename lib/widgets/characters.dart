@@ -151,7 +151,7 @@ class _CharacterPainter extends CustomPainter {
     d.line(const Offset(89, 80), const Offset(96, 82), _C.branch, 2);
     d.circle(const Offset(50, 101), 31, _C.snow, stroke: _C.snowShade);
     d.circle(const Offset(50, 46), 28, _C.snow, stroke: _C.snowShade);
-    for (final y in [94.0, 106, 118]) {
+    for (final y in const <double>[94, 106, 118]) {
       d.circle(Offset(50, y), 2.6, _C.coal);
     }
   }
@@ -172,7 +172,7 @@ class _CharacterPainter extends CustomPainter {
     }
     d.rrect(const Rect.fromLTRB(27, 72, 73, 79), 3, _C.red);
     d.rrect(const Rect.fromLTRB(57, 75, 65, 95), 2, _C.red);
-    for (final x in [33.0, 41, 49]) {
+    for (final x in const <double>[33, 41, 49]) {
       d.line(Offset(x, 72.5), Offset(x, 78.5), _C.snow, 1.2);
     }
     d.line(const Offset(57.5, 86), const Offset(64.5, 86), _C.snow, 1.2);
