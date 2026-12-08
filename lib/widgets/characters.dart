@@ -231,16 +231,17 @@ class _FaceLayer extends StatelessWidget {
     final b = box;
     final aspect = b?.aspect;
     if (b == null || aspect == null) {
-      // No measurements: just center the face on where its eyes are.
+      // No measurements: fill the head with the face, centered on its eyes.
       final eyes = b?.eyeRect.center ?? const Offset(0.5, 0.4);
-      return Opacity(
-        opacity: t,
-        child: Image(
-          image: image,
-          fit: BoxFit.cover,
-          alignment: Alignment(eyes.dx * 2 - 1, eyes.dy * 2 - 1),
+      return Stack(children: [
+        Positioned.fromRect(
+          rect: head,
+          child: Opacity(
+            opacity: t,
+            child: Image(image: image, fit: BoxFit.cover, alignment: Alignment(eyes.dx * 2 - 1, eyes.dy * 2 - 1)),
+          ),
         ),
-      );
+      ]);
     }
     // At t = 0 the eye box exactly fills the eye window (like the cropped
     // eyes); at t = 1 the eyes take 55% of the head's width.

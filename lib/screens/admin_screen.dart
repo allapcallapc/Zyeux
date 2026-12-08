@@ -152,8 +152,44 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     try {
       final questions = await _api.questions();
       if (mounted) setState(() => _questions = questions);
+      _recordFaceProportions(questions);
     } catch (e) {
       _showError(e);
+    }
+  }
+
+  /// Questions cropped before the face photo's proportions were saved with
+  /// the crop: measure the photo and save them, so the reveal can grow the
+  /// face around the eyes. Silent and best-effort; runs once per question.
+  Future<void> _recordFaceProportions(List<Question> questions) async {
+    var changed = false;
+    for (final q in questions) {
+      final faceId = q.facePhotoId;
+      if (faceId == null || q.eyeRect == null || q.faceAspect != null) continue;
+      try {
+        final image = await decodeImageFromList(await _api.downloadPhoto(faceId));
+        await _api.updateQuestion(
+          q.id,
+          QuestionInput(
+            answer: q.answer,
+            choices: q.choices,
+            eyeRect: q.eyeRect,
+            eyeAngle: q.eyeAngle,
+            eyeShape: q.eyeShape ?? 'pill',
+            eyeSpacing: q.eyeSpacing,
+            faceAspect: image.width / image.height,
+            character: q.character,
+          ),
+        );
+        image.dispose();
+        changed = true;
+      } catch (_) {
+        // Try again next time the list loads.
+      }
+    }
+    if (changed && mounted) {
+      final fresh = await _api.questions();
+      if (mounted) setState(() => _questions = fresh);
     }
   }
 

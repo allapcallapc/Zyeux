@@ -14,6 +14,7 @@ class Question {
     this.eyeAngle = 0,
     this.eyeShape,
     this.eyeSpacing = 0.5,
+    this.faceAspect,
     this.character,
   });
 
@@ -45,6 +46,10 @@ class Question {
   /// of the eye box's width.
   final double eyeSpacing;
 
+  /// The face photo's width / height (for the reveal). Null on questions
+  /// saved before it was recorded - the admin screen fills it in.
+  final double? faceAspect;
+
   /// A ChristmasCharacter name; null = a random one each game.
   final String? character;
 
@@ -70,6 +75,7 @@ class Question {
       eyeAngle: (rect?['angle'] as num?)?.toDouble() ?? 0,
       eyeShape: rect?['shape'] as String?,
       eyeSpacing: (rect?['spacing'] as num?)?.toDouble() ?? 0.5,
+      faceAspect: (rect?['faceAspect'] as num?)?.toDouble(),
       character: json['character'] as String?,
     );
   }

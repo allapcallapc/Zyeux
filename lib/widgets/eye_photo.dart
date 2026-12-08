@@ -19,11 +19,12 @@ class EyePhoto extends StatelessWidget {
           fit: fit,
           width: double.infinity,
           height: double.infinity,
-          // Show the photo with a plain <img> tag: the browser loads and
-          // decodes it like any web page image. Flutter's default path
-          // (fetch + decode in its own renderer) left photos blank on
-          // phones.
-          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+          // Drawn by Flutter itself, so it can be clipped to any shape (the
+          // eye holes, the face growing into the head). If the browser can't
+          // fetch/decode it that way, fall back to a plain <img> tag (which
+          // only clips to rectangles). Photos are small since the app
+          // shrinks them before upload, so phones decode them fine.
+          webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
           loadingBuilder: (context, child, progress) =>
               progress == null ? child : const Center(child: CircularProgressIndicator()),
           errorBuilder: (_, _, _) => const Icon(Icons.visibility_off, size: 64),
