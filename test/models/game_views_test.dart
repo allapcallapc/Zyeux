@@ -65,7 +65,7 @@ void main() {
     expect(view.correctIndex, 1);
     expect(view.counts, [0, 1]);
     expect(view.facePhotoId, 'face');
-    expect(view.faceBox!.eyeRect.width, 0.6);
+    expect(view.faceBox!.eyeRect.width, closeTo(0.6, 1e-9));
     expect(view.faceBox!.aspect, 0.75);
     expect(view.players.single.lastPoints, 750);
   });
