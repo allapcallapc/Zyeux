@@ -29,6 +29,9 @@ export interface EyeRect {
   /** Circles mode: distance between the circles' centers, fraction of
    * the box width. Missing = 0.5. */
   spacing?: number;
+  /** The face photo's width / height, so the reveal can place the face
+   * around the eyes. Missing on questions saved before it existed. */
+  faceAspect?: number;
 }
 
 /** A question as returned by the API. */

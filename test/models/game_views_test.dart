@@ -55,11 +55,18 @@ void main() {
         'remainingMs': 0,
       },
       'answeredCount': 1,
-      'reveal': {'correctIndex': 1, 'facePhotoId': 'face', 'counts': [0, 1]},
+      'reveal': {
+        'correctIndex': 1,
+        'facePhotoId': 'face',
+        'faceBox': {'x': 0.2, 'y': 0.3, 'w': 0.6, 'h': 0.2, 'angle': 5, 'faceAspect': 0.75},
+        'counts': [0, 1],
+      },
     }, now);
     expect(view.correctIndex, 1);
     expect(view.counts, [0, 1]);
     expect(view.facePhotoId, 'face');
+    expect(view.faceBox!.eyeRect.width, 0.6);
+    expect(view.faceBox!.aspect, 0.75);
     expect(view.players.single.lastPoints, 750);
   });
 }

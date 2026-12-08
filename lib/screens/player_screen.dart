@@ -7,6 +7,7 @@ import '../widgets/answer_tile.dart';
 import '../widgets/characters.dart';
 import '../widgets/countdown.dart';
 import '../widgets/eye_photo.dart';
+import '../widgets/reveal.dart';
 
 /// A guest's phone for the whole game: waits in the lobby, shows the
 /// answer buttons during a question, then how they did.
@@ -141,14 +142,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
         );
       case Phase.reveal:
         final rightName = question?.choices[view.correctIndex ?? 0] ?? '';
-        final face = view.facePhotoId;
         return Column(children: [
           const SizedBox(height: 8),
-          if (face != null)
-            Expanded(child: AspectRatio(aspectRatio: 3 / 4, child: EyePhoto(photoId: face, fit: BoxFit.cover))),
-          const SizedBox(height: 12),
-          Text(rightName,
-              textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+          if (question != null)
+            Expanded(
+              child: RevealingCharacter(
+                key: ValueKey('reveal-${question.number}'),
+                character: question.character,
+                shape: question.eyeShape,
+                spacing: question.eyeSpacing,
+                eyesPhotoId: question.photoId,
+                facePhotoId: view.facePhotoId,
+                faceBox: view.faceBox,
+                name: rightName,
+                nameSize: 34,
+              ),
+            ),
           const SizedBox(height: 16),
           Text(
             view.wasCorrect ? 'Bravo! 🎉 +${view.pointsWon} points' : (view.myChoice == null ? 'Trop tard! ⏰' : 'Raté! 🙈'),

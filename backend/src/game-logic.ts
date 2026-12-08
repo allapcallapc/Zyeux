@@ -31,6 +31,9 @@ export interface QuestionDef {
   eyeShape?: string;
   /** Circles mode: distance between the circles, fraction of the width. */
   eyeSpacing?: number;
+  /** Where the eyes are in the face photo ({x, y, w, h, angle?,
+   * faceAspect?}), for the reveal animation. */
+  eyeBox?: object | null;
   answer: string;
   /** Other names to offer. Empty: picked at random from the names used in
    * the other questions. */
@@ -47,6 +50,8 @@ export interface Question {
   character: Character;
   eyeShape: "pill" | "circles";
   eyeSpacing: number;
+  /** Where the eyes are in the face photo - sent only at the reveal. */
+  eyeBox: object | null;
   choices: string[];
   correctIndex: number;
 }
@@ -169,6 +174,7 @@ export function buildQuestions(
         character,
         eyeShape: def.eyeShape === "circles" ? ("circles" as const) : ("pill" as const),
         eyeSpacing: def.eyeSpacing ?? 0.5,
+        eyeBox: def.eyeBox ?? null,
         choices,
         correctIndex: choices.indexOf(answer),
       };
@@ -383,6 +389,7 @@ export function hostView(state: GameState, now: number, connectedIds: ReadonlySe
         ? {
             correctIndex: question.correctIndex,
             facePhotoId: question.facePhotoId,
+            faceBox: question.eyeBox,
             counts: question.choices.map((_, i) => answers.filter((a) => a.choice === i).length),
           }
         : null,
@@ -407,6 +414,7 @@ export function playerView(state: GameState, playerId: string, now: number) {
         ? {
             correctIndex: question.correctIndex,
             facePhotoId: question.facePhotoId,
+            faceBox: question.eyeBox,
             correct: answer?.correct ?? false,
             points: answer?.points ?? 0,
           }

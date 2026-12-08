@@ -75,9 +75,11 @@ class Question {
   }
 }
 
-Map<String, Object>? eyeRectToJson(Rect? r, double angle, String shape, double spacing) => r == null
+Map<String, Object>? eyeRectToJson(Rect? r, double angle, String shape, double spacing, double? faceAspect) =>
+    r == null
     ? null
     : {
+        if (faceAspect != null) 'faceAspect': faceAspect,
         'x': r.left,
         'y': r.top,
         'w': r.width,

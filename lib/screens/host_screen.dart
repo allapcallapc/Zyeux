@@ -12,6 +12,7 @@ import '../widgets/characters.dart';
 import '../widgets/countdown.dart';
 import '../widgets/eye_photo.dart';
 import '../widgets/leaderboard_list.dart';
+import '../widgets/reveal.dart';
 
 /// The TV: meant for a laptop plugged into the television, full screen.
 /// One "Next" button (or the space bar) drives the whole game.
@@ -188,31 +189,18 @@ class _Question extends StatelessWidget {
     // TV layout: the picture takes the whole height on the left, the
     // answers are stacked on the right.
     final picture = revealing
-        // The big moment: the character next to the full face and the name.
-        ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: character),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Icon(Icons.arrow_forward, size: 48),
-            ),
-            Flexible(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Flexible(
-                  child: AspectRatio(
-                    aspectRatio: 3 / 4,
-                    child: EyePhoto(photoId: view.facePhotoId ?? question.photoId, radius: 24, fit: BoxFit.cover),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                FittedBox(
-                  child: Text(
-                    question.choices[view.correctIndex ?? 0],
-                    style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: AppColors.gold),
-                  ),
-                ),
-              ]),
-            ),
-          ])
+        // The big moment: the person appears in the character, then the name.
+        ? RevealingCharacter(
+            key: ValueKey('reveal-${question.number}'),
+            character: question.character,
+            shape: question.eyeShape,
+            spacing: question.eyeSpacing,
+            eyesPhotoId: question.photoId,
+            facePhotoId: view.facePhotoId,
+            faceBox: view.faceBox,
+            name: question.choices[view.correctIndex ?? 0],
+            nameSize: 56,
+          )
         : Center(child: character);
     final answers = Column(
       mainAxisAlignment: MainAxisAlignment.center,

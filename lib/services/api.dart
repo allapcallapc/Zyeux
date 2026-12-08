@@ -136,6 +136,7 @@ class QuestionInput {
     this.eyeAngle = 0,
     this.eyeShape = 'pill',
     this.eyeSpacing = 0.5,
+    this.faceAspect,
     this.character,
   });
 
@@ -145,12 +146,15 @@ class QuestionInput {
   final double eyeAngle;
   final String eyeShape;
   final double eyeSpacing;
+
+  /// The face photo's width / height, so the reveal can place the face.
+  final double? faceAspect;
   final String? character;
 
   Map<String, Object?> toJson() => {
         'answer': answer,
         'choices': choices,
-        'eyeRect': eyeRectToJson(eyeRect, eyeAngle, eyeShape, eyeSpacing),
+        'eyeRect': eyeRectToJson(eyeRect, eyeAngle, eyeShape, eyeSpacing, faceAspect),
         'character': character,
       };
 }

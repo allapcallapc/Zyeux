@@ -179,6 +179,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       eyeAngle: _eyeAngle,
       eyeShape: _eyeShape.name,
       eyeSpacing: _eyeSpacing,
+      faceAspect: _faceSize?.aspectRatio,
       character: _character?.name,
     );
     setState(() => _busy = true);

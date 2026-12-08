@@ -5,20 +5,24 @@ import 'package:flutter/material.dart';
 /// The Christmas characters a question's eyes can peek through. The names
 /// match backend/src/game-logic.ts's CHARACTERS - keep both in step.
 enum ChristmasCharacter {
-  snowman('Bonhomme de neige', 44),
-  gingerbread("Bonhomme pain d'épices", 42),
-  reindeer('Renne', 52),
-  elf('Lutin', 58),
-  santa('Père Noël', 54),
-  penguin('Pingouin', 46),
-  turkey('Dinde', 54);
+  snowman('Bonhomme de neige', 44, Rect.fromLTWH(22, 18, 56, 56)),
+  gingerbread("Bonhomme pain d'épices", 42, Rect.fromLTWH(21, 13, 58, 58)),
+  reindeer('Renne', 52, Rect.fromLTWH(20, 28, 60, 66)),
+  elf('Lutin', 58, Rect.fromLTWH(23, 35, 54, 54)),
+  santa('Père Noël', 54, Rect.fromLTWH(22, 30, 56, 58)),
+  penguin('Pingouin', 46, Rect.fromLTWH(20, 22, 60, 54)),
+  turkey('Dinde', 54, Rect.fromLTWH(22, 29, 56, 56));
 
-  const ChristmasCharacter(this.label, this.eyeCenterY);
+  const ChristmasCharacter(this.label, this.eyeCenterY, this.head);
 
   final String label;
 
   /// Where the middle of the eye window is, in the 100 x 133 drawing grid.
   final double eyeCenterY;
+
+  /// The oval the person's face fills at the reveal (grid units): the
+  /// character's head, under its hat and accessories.
+  final Rect head;
 
   static ChristmasCharacter? fromName(String? name) =>
       ChristmasCharacter.values.where((c) => c.name == name).firstOrNull;
@@ -85,9 +89,38 @@ const double _gridH = 133;
 const double _windowW = 56;
 const double _windowH = _windowW / kEyeAspect;
 
+/// Where the eyes were cut from the face photo - lets the reveal grow the
+/// whole face out of the eye window, eyes staying in place.
+class FaceBox {
+  const FaceBox({required this.eyeRect, this.angle = 0, this.aspect});
+
+  /// Fractions of the face photo's size.
+  final Rect eyeRect;
+
+  /// Tilt of the eye box, degrees clockwise.
+  final double angle;
+
+  /// The face photo's width / height. Null for questions saved before it
+  /// was recorded: the face is then just centered on the eyes.
+  final double? aspect;
+
+  static FaceBox? fromJson(Object? json) {
+    if (json is! Map) return null;
+    double? n(Object? v) => (v as num?)?.toDouble();
+    final x = n(json['x']), y = n(json['y']), w = n(json['w']), h = n(json['h']);
+    if (x == null || y == null || w == null || h == null || w <= 0 || h <= 0) return null;
+    return FaceBox(eyeRect: Rect.fromLTWH(x, y, w, h), angle: n(json['angle']) ?? 0, aspect: n(json['faceAspect']));
+  }
+}
+
 /// A Christmas character with real eyes in its face: [eyes] is shown
 /// through the eye window, between the character's back and front layers
 /// (so a hat brim or a nose can overlap the photo, like a cut-out).
+///
+/// With a [face] and [reveal] > 0, the eye window grows into the character's
+/// head and the person's whole face fills it, while the drawn face features
+/// (window frame, carrot nose, cheeks...) fade away and the hat and the
+/// other accessories stay on: the person becomes the character.
 class CharacterFrame extends StatelessWidget {
   const CharacterFrame({
     super.key,
@@ -95,6 +128,9 @@ class CharacterFrame extends StatelessWidget {
     required this.eyes,
     this.shape = EyeShape.pill,
     this.spacing = kDefaultEyeSpacing,
+    this.face,
+    this.faceBox,
+    this.reveal = 0,
   });
 
   final ChristmasCharacter character;
@@ -106,27 +142,133 @@ class CharacterFrame extends StatelessWidget {
   /// Fills the eye window (use BoxFit.cover for a photo).
   final Widget eyes;
 
+  /// The full face photo, for the reveal.
+  final ImageProvider? face;
+  final FaceBox? faceBox;
+
+  /// 0 = only the eyes; 1 = the face is the character's head.
+  final double reveal;
+
   @override
   Widget build(BuildContext context) {
+    final t = Curves.easeInOutCubic.transform(reveal.clamp(0.0, 1.0));
+    final showFace = face != null && t > 0;
     return AspectRatio(
       aspectRatio: _gridW / _gridH,
       child: LayoutBuilder(builder: (context, constraints) {
         final u = constraints.maxWidth / _gridW;
-        final window = _windowRect(character).let((r) => Rect.fromLTWH(r.left * u, r.top * u, r.width * u, r.height * u));
+        Rect px(Rect r) => Rect.fromLTRB(r.left * u, r.top * u, r.right * u, r.bottom * u);
+        final window = px(_windowRect(character));
+        final head = px(character.head);
         return Stack(children: [
-          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, front: false))),
-          Positioned.fromRect(
-            rect: window,
-            child: ClipPath(
-              clipper: _HolesClipper(shape, spacing),
-              child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
+          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.back))),
+          if (!showFace || t < 1)
+            Positioned.fromRect(
+              rect: window,
+              child: ClipPath(
+                clipper: _HolesClipper(shape, spacing),
+                child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
+              ),
+            ),
+          if (showFace)
+            Positioned.fill(
+              child: ClipPath(
+                clipper: _MorphClipper(window, head, t),
+                child: _FaceLayer(image: face!, box: faceBox, window: window, head: head, t: t),
+              ),
+            ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: showFace ? 1 - t : 1,
+                child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.features)),
+              ),
             ),
           ),
           Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, front: true))),
+            child: IgnorePointer(
+              child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.accessories)),
+            ),
           ),
         ]);
       }),
+    );
+  }
+}
+
+/// The eye window's pill shape growing into the head's oval.
+class _MorphClipper extends CustomClipper<Path> {
+  _MorphClipper(this.window, this.head, this.t);
+
+  final Rect window;
+  final Rect head;
+  final double t;
+
+  @override
+  Path getClip(Size size) {
+    final from = RRect.fromRectAndRadius(window, Radius.circular(window.height / 2));
+    final to = RRect.fromRectXY(head, head.width / 2, head.height / 2);
+    return Path()..addRRect(RRect.lerp(from, to, t)!);
+  }
+
+  @override
+  bool shouldReclip(_MorphClipper old) => old.t != t || old.window != window || old.head != head;
+}
+
+/// The face photo placed so its eyes sit on the eye window, zooming out
+/// (eyes staying put) until the face fits the head.
+class _FaceLayer extends StatelessWidget {
+  const _FaceLayer({required this.image, required this.box, required this.window, required this.head, required this.t});
+
+  final ImageProvider image;
+  final FaceBox? box;
+  final Rect window;
+  final Rect head;
+  final double t;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = box;
+    final aspect = b?.aspect;
+    if (b == null || aspect == null) {
+      // No measurements: just center the face on where its eyes are.
+      final eyes = b?.eyeRect.center ?? const Offset(0.5, 0.4);
+      return Opacity(
+        opacity: t,
+        child: Image(
+          image: image,
+          fit: BoxFit.cover,
+          alignment: Alignment(eyes.dx * 2 - 1, eyes.dy * 2 - 1),
+          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+        ),
+      );
+    }
+    // At t = 0 the eye box exactly fills the eye window (like the cropped
+    // eyes); at t = 1 the eyes take 55% of the head's width.
+    final startW = window.width / b.eyeRect.width;
+    final endW = 0.55 * head.width / b.eyeRect.width;
+    final shownW = startW + (endW - startW) * t;
+    final shownH = shownW / aspect;
+    final transform = Matrix4.identity()
+      ..translate(window.center.dx, window.center.dy)
+      ..rotateZ(-b.angle * math.pi / 180)
+      ..translate(-b.eyeRect.center.dx * shownW, -b.eyeRect.center.dy * shownH);
+    return OverflowBox(
+      alignment: Alignment.topLeft,
+      minWidth: shownW,
+      maxWidth: shownW,
+      minHeight: shownH,
+      maxHeight: shownH,
+      child: Transform(
+        transform: transform,
+        child: Image(
+          image: image,
+          width: shownW,
+          height: shownH,
+          fit: BoxFit.fill,
+          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+        ),
+      ),
     );
   }
 }
@@ -178,10 +320,6 @@ class CroppedImage extends StatelessWidget {
 Rect _windowRect(ChristmasCharacter c) =>
     Rect.fromLTWH((_gridW - _windowW) / 2, c.eyeCenterY - _windowH / 2, _windowW, _windowH);
 
-extension<T> on T {
-  R let<R>(R Function(T) f) => f(this);
-}
-
 // --- Drawings -------------------------------------------------------------
 // Simple original shapes in the 100 x 133 grid. `front: false` is drawn
 // under the eye photo, `front: true` over it.
@@ -199,13 +337,23 @@ class _HolesClipper extends CustomClipper<Path> {
   bool shouldReclip(_HolesClipper old) => old.shape != shape || old.spacing != spacing;
 }
 
+enum _Layer { back, features, accessories }
+
 class _CharacterPainter extends CustomPainter {
-  _CharacterPainter(this.character, this.shape, this.spacing, {required this.front});
+  _CharacterPainter(this.character, this.shape, this.spacing, this.layer);
 
   final ChristmasCharacter character;
   final EyeShape shape;
   final double spacing;
-  final bool front;
+  final _Layer layer;
+
+  bool get front => layer != _Layer.back;
+
+  /// Drawn face parts: window frame, nose, cheeks... (fade at the reveal).
+  bool get _f => layer == _Layer.features;
+
+  /// Hats, scarves, antlers... (stay on the person at the reveal).
+  bool get _a => layer == _Layer.accessories;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -256,26 +404,31 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _snowmanFront(_Draw d) {
-    _frame(d, _C.coal);
-    d.rrect(const Rect.fromLTRB(33, 0, 67, 18), 1.5, _C.hat);
-    d.rrect(const Rect.fromLTRB(33, 12, 67, 17), 0, _C.red);
-    d.rrect(const Rect.fromLTRB(24, 17, 76, 22), 2, _C.hat);
-    d.oval(const Rect.fromLTWH(58, 10, 6, 3.5), _C.holly);
-    d.oval(const Rect.fromLTWH(63, 9, 6, 3.5), _C.holly);
-    d.circle(const Offset(63.5, 13), 1.6, _C.berry);
-    d.circle(const Offset(33, 60), 3.5, _C.cheek);
-    d.circle(const Offset(67, 60), 3.5, _C.cheek);
-    d.path([const Offset(50, 59), const Offset(67, 62.5), const Offset(50, 66)], _C.carrot);
-    for (final p in const [Offset(40, 66), Offset(45, 68.5), Offset(50, 69.5), Offset(55, 68.5), Offset(60, 66)]) {
-      d.circle(p, 1.3, _C.coal);
+    if (_f) {
+      _frame(d, _C.coal);
+      d.circle(const Offset(33, 60), 3.5, _C.cheek);
+      d.circle(const Offset(67, 60), 3.5, _C.cheek);
+      d.path([const Offset(50, 59), const Offset(67, 62.5), const Offset(50, 66)], _C.carrot);
+      for (final p in const [Offset(40, 66), Offset(45, 68.5), Offset(50, 69.5), Offset(55, 68.5), Offset(60, 66)]) {
+        d.circle(p, 1.3, _C.coal);
+      }
     }
-    d.rrect(const Rect.fromLTRB(27, 72, 73, 79), 3, _C.red);
-    d.rrect(const Rect.fromLTRB(57, 75, 65, 95), 2, _C.red);
-    for (final x in const <double>[33, 41, 49]) {
-      d.line(Offset(x, 72.5), Offset(x, 78.5), _C.snow, 1.2);
+    if (_a) {
+      d.rrect(const Rect.fromLTRB(33, 0, 67, 18), 1.5, _C.hat);
+      d.rrect(const Rect.fromLTRB(33, 12, 67, 17), 0, _C.red);
+      d.rrect(const Rect.fromLTRB(24, 17, 76, 22), 2, _C.hat);
+      d.oval(const Rect.fromLTWH(58, 10, 6, 3.5), _C.holly);
+      d.oval(const Rect.fromLTWH(63, 9, 6, 3.5), _C.holly);
+      d.circle(const Offset(63.5, 13), 1.6, _C.berry);
+      d.rrect(const Rect.fromLTRB(27, 72, 73, 79), 3, _C.red);
+      d.rrect(const Rect.fromLTRB(57, 75, 65, 95), 2, _C.red);
+      for (final x in const <double>[33, 41, 49]) {
+        d.line(Offset(x, 72.5), Offset(x, 78.5), _C.snow, 1.2);
+      }
+      d.line(const Offset(57.5, 86), const Offset(64.5, 86), _C.snow, 1.2);
     }
-    d.line(const Offset(57.5, 86), const Offset(64.5, 86), _C.snow, 1.2);
   }
+
 
   // Gingerbread
   void _gingerBack(_Draw d) {
@@ -288,18 +441,23 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _gingerFront(_Draw d) {
-    _frame(d, _C.icing);
-    d.zigzag(const Offset(9, 86), const Offset(17, 97), _C.icing);
-    d.zigzag(const Offset(83, 97), const Offset(91, 86), _C.icing);
-    d.zigzag(const Offset(29, 124), const Offset(41, 128), _C.icing);
-    d.zigzag(const Offset(59, 128), const Offset(71, 124), _C.icing);
-    d.circle(const Offset(50, 78), 3.2, _C.red);
-    d.circle(const Offset(50, 90), 3.2, _C.holly);
-    d.circle(const Offset(50, 102), 3.2, _C.red);
-    d.circle(const Offset(30, 57), 3, _C.cheek);
-    d.circle(const Offset(70, 57), 3, _C.cheek);
-    d.arc(const Rect.fromLTRB(40, 52, 60, 66), 0.2 * math.pi, 0.6 * math.pi, _C.icing, 1.8);
+    if (_f) {
+      _frame(d, _C.icing);
+      d.circle(const Offset(30, 57), 3, _C.cheek);
+      d.circle(const Offset(70, 57), 3, _C.cheek);
+      d.arc(const Rect.fromLTRB(40, 52, 60, 66), 0.2 * math.pi, 0.6 * math.pi, _C.icing, 1.8);
+    }
+    if (_a) {
+      d.zigzag(const Offset(9, 86), const Offset(17, 97), _C.icing);
+      d.zigzag(const Offset(83, 97), const Offset(91, 86), _C.icing);
+      d.zigzag(const Offset(29, 124), const Offset(41, 128), _C.icing);
+      d.zigzag(const Offset(59, 128), const Offset(71, 124), _C.icing);
+      d.circle(const Offset(50, 78), 3.2, _C.red);
+      d.circle(const Offset(50, 90), 3.2, _C.holly);
+      d.circle(const Offset(50, 102), 3.2, _C.red);
+    }
   }
+
 
   // Reindeer
   void _reindeerBack(_Draw d) {
@@ -316,14 +474,20 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _reindeerFront(_Draw d) {
-    _frame(d, _C.furDark);
-    d.circle(const Offset(50, 80), 7.5, _C.rudolph);
-    d.circle(const Offset(47.5, 77.5), 2, Colors.white70);
-    d.arc(const Rect.fromLTRB(43, 86, 57, 96), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.6);
-    d.rrect(const Rect.fromLTRB(29, 102, 71, 109), 3, _C.holly);
-    d.circle(const Offset(50, 113), 5, _C.gold);
-    d.line(const Offset(46, 114), const Offset(54, 114), _C.goldDark, 1);
+    if (_f) {
+      _frame(d, _C.furDark);
+      d.arc(const Rect.fromLTRB(43, 86, 57, 96), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.6);
+    }
+    if (_a) {
+      // Rudolph's nose stays on: that's the whole point of being a reindeer.
+      d.circle(const Offset(50, 80), 7.5, _C.rudolph);
+      d.circle(const Offset(47.5, 77.5), 2, Colors.white70);
+      d.rrect(const Rect.fromLTRB(29, 102, 71, 109), 3, _C.holly);
+      d.circle(const Offset(50, 113), 5, _C.gold);
+      d.line(const Offset(46, 114), const Offset(54, 114), _C.goldDark, 1);
+    }
   }
+
 
   // Elf
   void _elfBack(_Draw d) {
@@ -340,20 +504,25 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _elfFront(_Draw d) {
-    _frame(d, _C.elfGreenDark);
-    final hat = Path()
-      ..moveTo(19, 47)
-      ..quadraticBezierTo(38, 8, 90, 7)
-      ..quadraticBezierTo(70, 24, 81, 47)
-      ..close();
-    d.pathRaw(hat, _C.elfGreen);
-    d.rrect(const Rect.fromLTRB(17, 40, 83, 48), 4, _C.red);
-    d.circle(const Offset(90, 7), 4.5, _C.gold);
-    d.circle(const Offset(32, 74), 3.5, _C.cheek);
-    d.circle(const Offset(68, 74), 3.5, _C.cheek);
-    d.circle(const Offset(50, 73), 2.8, _C.skinDark);
-    d.arc(const Rect.fromLTRB(42, 72, 58, 84), 0.2 * math.pi, 0.6 * math.pi, _C.mouth, 1.6);
+    if (_f) {
+      _frame(d, _C.elfGreenDark);
+      d.circle(const Offset(32, 74), 3.5, _C.cheek);
+      d.circle(const Offset(68, 74), 3.5, _C.cheek);
+      d.circle(const Offset(50, 73), 2.8, _C.skinDark);
+      d.arc(const Rect.fromLTRB(42, 72, 58, 84), 0.2 * math.pi, 0.6 * math.pi, _C.mouth, 1.6);
+    }
+    if (_a) {
+      final hat = Path()
+        ..moveTo(19, 47)
+        ..quadraticBezierTo(38, 8, 90, 7)
+        ..quadraticBezierTo(70, 24, 81, 47)
+        ..close();
+      d.pathRaw(hat, _C.elfGreen);
+      d.rrect(const Rect.fromLTRB(17, 40, 83, 48), 4, _C.red);
+      d.circle(const Offset(90, 7), 4.5, _C.gold);
+    }
   }
+
 
   // Santa
   void _santaBack(_Draw d) {
@@ -375,22 +544,28 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _santaFront(_Draw d) {
-    _frame(d, _C.furDark);
-    final hat = Path()
-      ..moveTo(22, 42)
-      ..quadraticBezierTo(44, 0, 76, 10)
-      ..quadraticBezierTo(91, 16, 90, 27)
-      ..lineTo(78, 42)
-      ..close();
-    d.pathRaw(hat, _C.red);
-    d.rrect(const Rect.fromLTRB(17, 36, 83, 45), 4.5, _C.snow);
-    d.circle(const Offset(90, 28), 6, _C.snow);
-    d.circle(const Offset(50, 71), 4, _C.santaNose);
-    d.oval(Rect.fromCenter(center: const Offset(42, 77), width: 18, height: 8), _C.snow);
-    d.oval(Rect.fromCenter(center: const Offset(58, 77), width: 18, height: 8), _C.snow);
-    d.circle(const Offset(30, 70), 3.5, _C.cheek);
-    d.circle(const Offset(70, 70), 3.5, _C.cheek);
+    if (_f) {
+      _frame(d, _C.furDark);
+      d.circle(const Offset(50, 71), 4, _C.santaNose);
+      d.circle(const Offset(30, 70), 3.5, _C.cheek);
+      d.circle(const Offset(70, 70), 3.5, _C.cheek);
+    }
+    if (_a) {
+      final hat = Path()
+        ..moveTo(22, 42)
+        ..quadraticBezierTo(44, 0, 76, 10)
+        ..quadraticBezierTo(91, 16, 90, 27)
+        ..lineTo(78, 42)
+        ..close();
+      d.pathRaw(hat, _C.red);
+      d.rrect(const Rect.fromLTRB(17, 36, 83, 45), 4.5, _C.snow);
+      d.circle(const Offset(90, 28), 6, _C.snow);
+      // The moustache stays on: everyone gets to be Santa.
+      d.oval(Rect.fromCenter(center: const Offset(42, 77), width: 18, height: 8), _C.snow);
+      d.oval(Rect.fromCenter(center: const Offset(58, 77), width: 18, height: 8), _C.snow);
+    }
   }
+
 
   // Penguin
   void _penguinBack(_Draw d) {
@@ -404,19 +579,22 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _penguinFront(_Draw d) {
-    _frame(d, _C.penguin);
-    final beanie = Path()
-      ..moveTo(28, 26)
-      ..quadraticBezierTo(50, 2, 72, 26)
-      ..close();
-    d.pathRaw(beanie, _C.red);
-    d.rrect(const Rect.fromLTRB(26, 22, 74, 28), 3, _C.snow);
-    d.circle(const Offset(50, 10), 5, _C.snow);
-    d.path([const Offset(44, 61), const Offset(56, 61), const Offset(50, 69)], _C.carrot);
-    d.rrect(const Rect.fromLTRB(25, 71, 75, 78), 3, _C.red);
-    d.rrect(const Rect.fromLTRB(60, 74, 67, 92), 2, _C.red);
-    d.line(const Offset(60.5, 86), const Offset(66.5, 86), _C.snow, 1.2);
+    if (_f) _frame(d, _C.penguin);
+    if (_a) {
+      final beanie = Path()
+        ..moveTo(28, 26)
+        ..quadraticBezierTo(50, 2, 72, 26)
+        ..close();
+      d.pathRaw(beanie, _C.red);
+      d.rrect(const Rect.fromLTRB(26, 22, 74, 28), 3, _C.snow);
+      d.circle(const Offset(50, 10), 5, _C.snow);
+      d.path([const Offset(44, 61), const Offset(56, 61), const Offset(50, 69)], _C.carrot);
+      d.rrect(const Rect.fromLTRB(25, 71, 75, 78), 3, _C.red);
+      d.rrect(const Rect.fromLTRB(60, 74, 67, 92), 2, _C.red);
+      d.line(const Offset(60.5, 86), const Offset(66.5, 86), _C.snow, 1.2);
+    }
   }
+
 
   // Turkey
   void _turkeyBack(_Draw d) {
@@ -439,15 +617,18 @@ class _CharacterPainter extends CustomPainter {
   }
 
   void _turkeyFront(_Draw d) {
-    _frame(d, _C.furDark);
-    d.path([const Offset(45, 69), const Offset(55, 69), const Offset(50, 77)], _C.gold);
-    d.oval(Rect.fromCenter(center: const Offset(55, 80), width: 5, height: 13), _C.rudolph);
-    d.arc(const Rect.fromLTRB(30, 84, 70, 108), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.5);
+    if (_f) _frame(d, _C.furDark);
+    if (_a) {
+      d.path([const Offset(45, 69), const Offset(55, 69), const Offset(50, 77)], _C.gold);
+      d.oval(Rect.fromCenter(center: const Offset(55, 80), width: 5, height: 13), _C.rudolph);
+      d.arc(const Rect.fromLTRB(30, 84, 70, 108), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.5);
+    }
   }
+
 
   @override
   bool shouldRepaint(_CharacterPainter old) =>
-      old.character != character || old.shape != shape || old.spacing != spacing || old.front != front;
+      old.character != character || old.shape != shape || old.spacing != spacing || old.layer != layer;
 }
 
 /// Draws in grid units (scaled by [u]).
