@@ -538,6 +538,9 @@ class _CharacterPainter extends CustomPainter {
       d.rotatedOval(m(19, 40), 18, 8.5, side * -0.45, _C.fur);
       d.rotatedOval(m(19, 40), 10, 4, side * -0.45, _C.furLight);
     }
+    // A body, so a revealed face's chin and the collar rest on something.
+    d.rrect(const Rect.fromLTRB(30, 92, 70, 133), 14, _C.fur);
+    d.oval(Rect.fromCenter(center: const Offset(50, 118), width: 24, height: 26), _C.furLight);
   }
 
 
