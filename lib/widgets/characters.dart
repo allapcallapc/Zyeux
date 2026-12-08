@@ -450,7 +450,8 @@ enum _Layer { back, head, features, accessories }
 /// reveal it slides onto the real face's nose tip ([nose]) or between its
 /// nose and upper lip ([lip], for a moustache).
 const Map<ChristmasCharacter, ({Offset? nose, Offset? lip})> _faceAnchors = {
-  ChristmasCharacter.snowman: (nose: Offset(50, 62.5), lip: null),
+  // The carrot's thick end (rounded, around x 50-54) covers the real nose.
+  ChristmasCharacter.snowman: (nose: Offset(53, 62.5), lip: null),
   ChristmasCharacter.reindeer: (nose: Offset(50, 80), lip: null),
   ChristmasCharacter.penguin: (nose: Offset(50, 63), lip: null),
   ChristmasCharacter.santa: (nose: null, lip: Offset(50, 77)),
@@ -563,7 +564,11 @@ class _CharacterPainter extends CustomPainter {
     if (_a) {
       // The carrot nose: on the real nose at the reveal.
       d.shifted(noseShift, () {
-        d.path([const Offset(50, 59), const Offset(67, 62.5), const Offset(50, 66)], _C.carrot);
+        d.path([const Offset(51, 59), const Offset(67, 62.5), const Offset(51, 66)], _C.carrot);
+        // A rounded thick end, so it looks stuck on the nose.
+        d.circle(const Offset(51.5, 62.5), 3.6, _C.carrot);
+        d.line(const Offset(56, 61), const Offset(57, 63.5), _C.carrotLine, 0.7);
+        d.line(const Offset(60, 61.8), const Offset(61, 63.6), _C.carrotLine, 0.7);
       });
       d.rrect(const Rect.fromLTRB(33, 0, 67, 18), 1.5, _C.hat);
       d.rrect(const Rect.fromLTRB(33, 12, 67, 17), 0, _C.red);
@@ -984,6 +989,7 @@ class _C {
   static const berry = Color(0xFFE53935);
   static const cheek = Color(0x99F48FB1);
   static const carrot = Color(0xFFFB8C00);
+  static const carrotLine = Color(0xFFE65100);
   static const ginger = Color(0xFFB0662E);
   static const icing = Color(0xFFFFFFFF);
   static const antler = Color(0xFF795548);
