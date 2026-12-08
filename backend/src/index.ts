@@ -21,7 +21,7 @@ const MAX_QUESTION_SECONDS = 120;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
 const QUESTION_COLUMNS =
-  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character";
+  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -116,22 +116,29 @@ admin.patch("/questions/:id", async (c) => {
 });
 
 admin.delete("/questions/:id", async (c) => {
-  const row = await c.env.DB.prepare("delete from questions where id = ? returning photo_key, face_key")
+  const row = await c.env.DB.prepare("delete from questions where id = ? returning photo_key, face_key, cutout_key")
     .bind(Number(c.req.param("id")))
-    .first<{ photo_key: string | null; face_key: string | null }>();
+    .first<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
   if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
-  const keys = [...new Set([row.photo_key, row.face_key])].filter((k): k is string => !!k);
+  const keys = [...new Set([row.photo_key, row.face_key, row.cutout_key])].filter((k): k is string => !!k);
   if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
   return c.body(null, 204);
 });
 
 // The body is the image file itself (JPEG/PNG/WebP):
-//   /face = the full face photo (shown at the reveal)
-//   /eyes = the eyes cropped out of it (shown during the question)
-admin.put("/questions/:id/:which{face|eyes}", async (c) => {
+//   /face   = the full face photo
+//   /eyes   = the eyes cropped out of it (shown during the question)
+//   /cutout = the face alone, background removed (pasted on the character
+//             at the reveal)
+const PHOTO_COLUMNS = {
+  face: ["face_key", "face_content_type"],
+  eyes: ["photo_key", "photo_content_type"],
+  cutout: ["cutout_key", "cutout_content_type"],
+} as const;
+
+admin.put("/questions/:id/:which{face|eyes|cutout}", async (c) => {
   const id = Number(c.req.param("id"));
-  const [keyColumn, typeColumn] =
-    c.req.param("which") === "face" ? ["face_key", "face_content_type"] : ["photo_key", "photo_content_type"];
+  const [keyColumn, typeColumn] = PHOTO_COLUMNS[c.req.param("which") as keyof typeof PHOTO_COLUMNS];
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.length === 0) return c.json({ error: "The photo is empty.", code: "photo_empty" }, 400);
   if (bytes.length > MAX_PHOTO_BYTES) {
@@ -141,9 +148,9 @@ admin.put("/questions/:id/:which{face|eyes}", async (c) => {
   if (!contentType) {
     return c.json({ error: "Use a JPEG, PNG or WebP image.", code: "photo_unsupported" }, 400);
   }
-  const current = await c.env.DB.prepare("select photo_key, face_key from questions where id = ?")
+  const current = await c.env.DB.prepare("select photo_key, face_key, cutout_key from questions where id = ?")
     .bind(id)
-    .first<{ photo_key: string | null; face_key: string | null }>();
+    .first<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
   if (!current) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
 
   const key = `eyes/${crypto.randomUUID()}`;
@@ -153,11 +160,13 @@ admin.put("/questions/:id/:which{face|eyes}", async (c) => {
   )
     .bind(key, contentType, id)
     .first<QuestionRow>();
-  // Questions from before migration 0003 share one object for both: only
-  // delete the old one once nothing points at it any more.
-  const old = keyColumn === "face_key" ? current.face_key : current.photo_key;
-  const other = keyColumn === "face_key" ? current.photo_key : current.face_key;
-  if (old && old !== other) c.executionCtx.waitUntil(c.env.PHOTOS.delete(old));
+  // Questions from before migration 0003 share one object between the face
+  // and the eyes: only delete the old one once nothing points at it.
+  const old = current[keyColumn];
+  const stillUsed = (["photo_key", "face_key", "cutout_key"] as const).some(
+    (column) => column !== keyColumn && current[column] === old,
+  );
+  if (old && !stillUsed) c.executionCtx.waitUntil(c.env.PHOTOS.delete(old));
   return c.json(toQuestion(row!));
 });
 
@@ -180,6 +189,7 @@ admin.post("/games", async (c) => {
       results.map((r) => ({
         photoKey: r.photo_key!,
         faceKey: r.face_key,
+        cutoutKey: r.cutout_key,
         answer: r.answer,
         choices: parseChoices(r.choices),
         character: r.character,
@@ -216,6 +226,7 @@ function toQuestion(row: QuestionRow): Question {
     choices: parseChoices(row.choices),
     photoId: row.photo_key ? photoIdFromKey(row.photo_key) : null,
     facePhotoId: row.face_key ? photoIdFromKey(row.face_key) : null,
+    cutoutPhotoId: row.cutout_key ? photoIdFromKey(row.cutout_key) : null,
     eyeRect: parseEyeRect(row.eye_rect),
     character: row.character,
   };

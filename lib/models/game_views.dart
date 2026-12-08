@@ -65,6 +65,7 @@ class HostView {
         answeredCount = json['answeredCount'] as int,
         correctIndex = (json['reveal'] as Map?)?['correctIndex'] as int?,
         facePhotoId = (json['reveal'] as Map?)?['facePhotoId'] as String?,
+        cutoutPhotoId = (json['reveal'] as Map?)?['cutoutPhotoId'] as String?,
         faceBox = FaceBox.fromJson((json['reveal'] as Map?)?['faceBox']),
         counts = ((json['reveal'] as Map?)?['counts'] as List?)?.cast<int>();
 
@@ -78,6 +79,8 @@ class HostView {
   final int? correctIndex;
   /// The full face, sent only at the reveal.
   final String? facePhotoId;
+  /// The face alone, background removed (reveal only).
+  final String? cutoutPhotoId;
   /// Where the eyes are in [facePhotoId] (reveal only).
   final FaceBox? faceBox;
   /// How many players picked each choice (reveal only).
@@ -99,6 +102,7 @@ class PlayerView {
         myChoice = json['myChoice'] as int?,
         correctIndex = (json['reveal'] as Map?)?['correctIndex'] as int?,
         facePhotoId = (json['reveal'] as Map?)?['facePhotoId'] as String?,
+        cutoutPhotoId = (json['reveal'] as Map?)?['cutoutPhotoId'] as String?,
         faceBox = FaceBox.fromJson((json['reveal'] as Map?)?['faceBox']),
         wasCorrect = (json['reveal'] as Map?)?['correct'] as bool? ?? false,
         pointsWon = (json['reveal'] as Map?)?['points'] as int? ?? 0;
@@ -114,6 +118,7 @@ class PlayerView {
   final int? myChoice;
   final int? correctIndex;
   final String? facePhotoId;
+  final String? cutoutPhotoId;
   final FaceBox? faceBox;
   final bool wasCorrect;
   final int pointsWon;

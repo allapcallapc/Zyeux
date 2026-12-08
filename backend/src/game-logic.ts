@@ -25,6 +25,9 @@ export interface QuestionDef {
   photoKey: string;
   /** The full face, shown at the reveal (null: the reveal shows the eyes). */
   faceKey?: string | null;
+  /** The face alone, background removed: pasted on the character at the
+   * reveal (null: the reveal grows the face photo instead). */
+  cutoutKey?: string | null;
   /** Null: a random character, picked when the game is built. */
   character?: string | null;
   /** "circles": one round hole per eye; anything else: one window. */
@@ -47,6 +50,8 @@ export interface Question {
   photoId: string;
   /** The full face - only ever sent at the reveal. */
   facePhotoId: string | null;
+  /** The face cut out - only ever sent at the reveal. */
+  cutoutPhotoId: string | null;
   character: Character;
   eyeShape: "pill" | "circles";
   eyeSpacing: number;
@@ -171,6 +176,7 @@ export function buildQuestions(
       return {
         photoId: photoIdFromKey(def.photoKey),
         facePhotoId: def.faceKey ? photoIdFromKey(def.faceKey) : null,
+        cutoutPhotoId: def.cutoutKey ? photoIdFromKey(def.cutoutKey) : null,
         character,
         eyeShape: def.eyeShape === "circles" ? ("circles" as const) : ("pill" as const),
         eyeSpacing: def.eyeSpacing ?? 0.5,
@@ -389,6 +395,7 @@ export function hostView(state: GameState, now: number, connectedIds: ReadonlySe
         ? {
             correctIndex: question.correctIndex,
             facePhotoId: question.facePhotoId,
+            cutoutPhotoId: question.cutoutPhotoId,
             faceBox: question.eyeBox,
             counts: question.choices.map((_, i) => answers.filter((a) => a.choice === i).length),
           }
@@ -414,6 +421,7 @@ export function playerView(state: GameState, playerId: string, now: number) {
         ? {
             correctIndex: question.correctIndex,
             facePhotoId: question.facePhotoId,
+            cutoutPhotoId: question.cutoutPhotoId,
             faceBox: question.eyeBox,
             correct: answer?.correct ?? false,
             points: answer?.points ?? 0,

@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/question.dart';
 import '../services/api.dart';
+import '../services/face_cutout.dart';
 import '../services/photo_prep.dart';
 import '../widgets/characters.dart';
 import '../widgets/eye_cropper.dart';
@@ -60,6 +63,19 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   /// The eye box moved (or the face changed): cut and upload the eyes.
   bool _cropChanged = false;
 
+  /// The face's outline in the photo, found by the face detector; null
+  /// when none was found (a dog...) - the cut-out is then an oval guessed
+  /// from the eyes.
+  List<Offset>? _outline;
+
+  /// The detection running for the current face photo.
+  Future<void>? _detection;
+  bool _detecting = false;
+
+  /// The cut-out shown in the reveal preview (made on demand).
+  Uint8List? _previewCutout;
+  bool _showRevealPreview = false;
+
   bool _loadingFace = false;
   bool _dragging = false;
   bool _busy = false;
@@ -108,6 +124,42 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   void _setFace(FacePhoto face) {
     _face = face;
     _faceImage = MemoryImage(face.bytes);
+    _outline = null;
+    _previewCutout = null;
+    _detection = _detect(face);
+  }
+
+  /// Called from inside setState (via _setFace): flags are set directly.
+  Future<void> _detect(FacePhoto face) async {
+    _detecting = true;
+    final outline = await detectFaceOutline(face.bytes);
+    if (!mounted || _face != face) return;
+    setState(() {
+      _outline = outline;
+      _detecting = false;
+      _previewCutout = null;
+    });
+    if (_showRevealPreview) _makePreview();
+  }
+
+  /// The outline the cut-out follows: the detected face, or an oval guessed
+  /// from the eye box.
+  List<Offset> get _cutoutOutline =>
+      _outline ?? fallbackOutline(_eyeRect!, _eyeAngle, _faceSize!.aspectRatio);
+
+  /// Whether saving must make and upload a new cut-out.
+  bool get _cutoutNeeded =>
+      _faceChanged ||
+      widget.question?.cutoutPhotoId == null ||
+      // The oval fallback follows the eye box.
+      (_outline == null && _cropChanged);
+
+  Future<void> _makePreview() async {
+    final face = _face;
+    if (face == null || _eyeRect == null) return;
+    await _detection;
+    final bytes = await cutOutFace(face, _cutoutOutline);
+    if (mounted && _face == face) setState(() => _previewCutout = bytes);
   }
 
   Size? get _faceSize => _face == null ? null : Size(_face!.width.toDouble(), _face!.height.toDouble());
@@ -195,6 +247,10 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           circlesOnly: _eyeShape == EyeShape.circles,
           spacing: _eyeSpacing,
         ));
+      if (_cutoutNeeded) {
+        await _detection;
+        await widget.api.uploadCutout(saved.id, await cutOutFace(_face!, _cutoutOutline));
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       _showError(e);
@@ -343,6 +399,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         onChanged: (r) => setState(() {
           _eyeRect = r;
           _cropChanged = true;
+          if (_outline == null) _previewCutout = null;
         }),
       ),
       if (_eyeShape == EyeShape.circles) ...[
@@ -398,6 +455,24 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         ),
         const Icon(Icons.zoom_in, size: 20),
       ]),
+      const SizedBox(height: 4),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        if (_detecting)
+          const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+        else
+          Icon(_outline != null ? Icons.face_retouching_natural : Icons.info_outline, size: 18),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            _detecting
+                ? 'Recherche du visage…'
+                : _outline != null
+                    ? 'Visage trouvé : à la révélation, seul le visage apparaît sur le personnage.'
+                    : 'Aucun visage trouvé : un ovale autour des yeux sera utilisé.',
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+        ),
+      ]),
       Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
         TextButton.icon(
           onPressed: () => _rotate(clockwise: false),
@@ -429,6 +504,8 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         child: Column(children: [
           CharacterFrame(
             character: preview,
+            reveal: _showRevealPreview && _previewCutout != null ? 1 : 0,
+            cutout: _showRevealPreview && _previewCutout != null ? MemoryImage(_previewCutout!) : null,
             shape: _eyeShape,
             spacing: _eyeSpacing,
             eyes: face == null || rect == null || size == null
@@ -437,6 +514,15 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           ),
           if (_character == null)
             const Text('(exemple)', style: TextStyle(fontSize: 11, color: Colors.white54)),
+          if (face != null)
+            TextButton(
+              onPressed: () {
+                setState(() => _showRevealPreview = !_showRevealPreview);
+                if (_showRevealPreview && _previewCutout == null) _makePreview();
+              },
+              child: Text(_showRevealPreview ? 'Voir les yeux' : 'Voir la révélation',
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+            ),
         ]),
       ),
       const SizedBox(width: 12),

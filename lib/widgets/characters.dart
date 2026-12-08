@@ -130,6 +130,7 @@ class CharacterFrame extends StatelessWidget {
     this.spacing = kDefaultEyeSpacing,
     this.face,
     this.faceBox,
+    this.cutout,
     this.reveal = 0,
   });
 
@@ -142,17 +143,24 @@ class CharacterFrame extends StatelessWidget {
   /// Fills the eye window (use BoxFit.cover for a photo).
   final Widget eyes;
 
-  /// The full face photo, for the reveal.
+  /// The full face photo, for the reveal (used when there's no [cutout]).
   final ImageProvider? face;
   final FaceBox? faceBox;
+
+  /// The face alone, background removed: at the reveal it's pasted on the
+  /// character's head, which stays drawn around it.
+  final ImageProvider? cutout;
 
   /// 0 = only the eyes; 1 = the face is the character's head.
   final double reveal;
 
   @override
   Widget build(BuildContext context) {
-    final t = Curves.easeInOutCubic.transform(reveal.clamp(0.0, 1.0));
-    final showFace = face != null && t > 0;
+    final raw = reveal.clamp(0.0, 1.0);
+    final t = Curves.easeInOutCubic.transform(raw);
+    final showCutout = cutout != null && t > 0;
+    final showFace = !showCutout && face != null && t > 0;
+    final faded = showCutout || showFace;
     return AspectRatio(
       aspectRatio: _gridW / _gridH,
       child: LayoutBuilder(builder: (context, constraints) {
@@ -162,12 +170,27 @@ class CharacterFrame extends StatelessWidget {
         final head = px(character.head);
         return Stack(children: [
           Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.back))),
-          if (!showFace || t < 1)
+          if (!faded || t < 1)
             Positioned.fromRect(
               rect: window,
-              child: ClipPath(
-                clipper: _HolesClipper(shape, spacing),
-                child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
+              child: Opacity(
+                opacity: showCutout ? 1 - t : 1,
+                child: ClipPath(
+                  clipper: _HolesClipper(shape, spacing),
+                  child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
+                ),
+              ),
+            ),
+          if (showCutout)
+            // Pops onto the head with a little overshoot.
+            Positioned.fromRect(
+              rect: head.inflate(head.width * 0.04),
+              child: Transform.scale(
+                scale: 0.3 + 0.7 * Curves.easeOutBack.transform(raw),
+                child: Opacity(
+                  opacity: t,
+                  child: Image(image: cutout!, fit: BoxFit.contain),
+                ),
               ),
             ),
           if (showFace)
@@ -180,7 +203,7 @@ class CharacterFrame extends StatelessWidget {
           Positioned.fill(
             child: IgnorePointer(
               child: Opacity(
-                opacity: showFace ? 1 - t : 1,
+                opacity: faded ? 1 - t : 1,
                 child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.features)),
               ),
             ),

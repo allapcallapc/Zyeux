@@ -10,6 +10,7 @@ class Question {
     required this.choices,
     this.photoId,
     this.facePhotoId,
+    this.cutoutPhotoId,
     this.eyeRect,
     this.eyeAngle = 0,
     this.eyeShape,
@@ -28,8 +29,13 @@ class Question {
   /// The cropped eyes, shown during the question.
   final String? photoId;
 
-  /// The full face photo, shown at the reveal.
+  /// The full face photo.
   final String? facePhotoId;
+
+  /// The face alone, background removed (PNG): pasted on the character's
+  /// head at the reveal. Null on questions from before it existed - the
+  /// admin screen makes one.
+  final String? cutoutPhotoId;
 
   /// Where the eyes are in the face photo, in fractions of its size. Null
   /// for questions from before the crop existed: the eyes are the whole
@@ -64,6 +70,7 @@ class Question {
       choices: (json['choices'] as List).cast<String>(),
       photoId: json['photoId'] as String?,
       facePhotoId: json['facePhotoId'] as String?,
+      cutoutPhotoId: json['cutoutPhotoId'] as String?,
       eyeRect: rect == null
           ? null
           : Rect.fromLTWH(

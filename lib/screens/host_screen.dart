@@ -197,6 +197,7 @@ class _Question extends StatelessWidget {
             spacing: question.eyeSpacing,
             eyesPhotoId: question.photoId,
             facePhotoId: view.facePhotoId,
+                cutoutPhotoId: view.cutoutPhotoId,
             faceBox: view.faceBox,
             name: question.choices[view.correctIndex ?? 0],
             nameSize: 56,

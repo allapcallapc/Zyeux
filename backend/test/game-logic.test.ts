@@ -21,6 +21,7 @@ const DEFS: QuestionDef[] = [
   {
     photoKey: "eyes/00000000-0000-0000-0000-000000000001",
     faceKey: "eyes/face-0000-0000-0000-000000000001",
+    cutoutKey: "eyes/cut-0000-0000-0000-000000000001",
     answer: "Mamie",
     choices: [],
     character: "snowman",
@@ -175,9 +176,12 @@ describe("views", () => {
     advance(state, 0);
     expect(JSON.stringify(playerView(state, "a", 0))).not.toContain("face-");
     expect(JSON.stringify(hostView(state, 0, new Set()))).not.toContain("face-");
+    expect(JSON.stringify(playerView(state, "a", 0))).not.toContain("cut-");
+    expect(JSON.stringify(hostView(state, 0, new Set()))).not.toContain("cut-");
     expect(JSON.stringify(playerView(state, "a", 0))).not.toContain("faceAspect");
     advance(state, 1); // reveal
     expect(playerView(state, "a", 1).reveal?.facePhotoId).toBe("face-0000-0000-0000-000000000001");
+    expect(playerView(state, "a", 1).reveal?.cutoutPhotoId).toBe("cut-0000-0000-0000-000000000001");
     expect(hostView(state, 1, new Set()).reveal?.facePhotoId).toBe("face-0000-0000-0000-000000000001");
     expect(JSON.stringify(hostView(state, 1, new Set()).reveal?.faceBox)).toContain("faceAspect");
   });

@@ -14,7 +14,12 @@ up to 3 other names to offer (typed freely, with suggestions from the other
 questions). During the question the eyes peek through the character
 (`lib/widgets/characters.dart`, drawn in code); the full face is only sent
 at the reveal. The browser cuts the eyes out of the face
-(`lib/services/photo_prep.dart`) and uploads both, so players can't peek. A question with no other names gets
+(`lib/services/photo_prep.dart`) and uploads both, so players can't peek.
+At the reveal, the face alone (background removed) is pasted on the
+character's head, under its hat and accessories: the editor finds the face
+outline with MediaPipe's Face Landmarker in the browser (`web/face_cutout.js`,
+loaded from jsDelivr on first use; `lib/services/face_cutout.dart`), or
+falls back to an oval around the eyes (dogs...). A question with no other names gets
 random ones from the names used in the other questions. The person in a
 photo doesn't have to be at the party, and can be in several questions.
 Players are separate: they just type a name when they join a game. Fast right answers score more; leaderboard between questions,
@@ -38,7 +43,7 @@ readable history - there's just no version bump attached.
 
 ```
  Phones (players) ─┐                       ┌─ D1: questions
-                   ├─ WebSocket ─ Worker ──┼─ R2: face photos + cropped eyes
+                   ├─ WebSocket ─ Worker ──┼─ R2: face photos, cropped eyes, cut-out faces
  TV (host) ────────┘   + REST     (Hono)   └─ Durable Object GameRoom (1 per code)
 ```
 

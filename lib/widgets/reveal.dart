@@ -16,6 +16,7 @@ class RevealingCharacter extends StatefulWidget {
     required this.eyesPhotoId,
     required this.name,
     this.facePhotoId,
+    this.cutoutPhotoId,
     this.faceBox,
     this.shape = EyeShape.pill,
     this.spacing = kDefaultEyeSpacing,
@@ -25,6 +26,7 @@ class RevealingCharacter extends StatefulWidget {
   final ChristmasCharacter character;
   final String eyesPhotoId;
   final String? facePhotoId;
+  final String? cutoutPhotoId;
   final FaceBox? faceBox;
   final EyeShape shape;
   final double spacing;
@@ -55,6 +57,10 @@ class _RevealingCharacterState extends State<RevealingCharacter> with SingleTick
     final face = faceId == null
         ? null
         : NetworkImage(BackendConfig.photoUrl(faceId), webHtmlElementStrategy: WebHtmlElementStrategy.fallback);
+    final cutoutId = widget.cutoutPhotoId;
+    final cutout = cutoutId == null
+        ? null
+        : NetworkImage(BackendConfig.photoUrl(cutoutId), webHtmlElementStrategy: WebHtmlElementStrategy.fallback);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -82,7 +88,8 @@ class _RevealingCharacterState extends State<RevealingCharacter> with SingleTick
                     eyes: EyePhoto(photoId: widget.eyesPhotoId, radius: 0, fit: BoxFit.cover),
                     face: face,
                     faceBox: widget.faceBox,
-                    reveal: face == null ? 0 : grow,
+                    cutout: cutout,
+                    reveal: face == null && cutout == null ? 0 : grow,
                   ),
                 ),
               ),

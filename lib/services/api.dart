@@ -72,6 +72,10 @@ class Api {
   /// The full face photo (shown at the reveal).
   Future<Question> uploadFace(int id, Uint8List bytes) => _uploadPhoto('/questions/$id/face', bytes);
 
+  /// The face alone, background removed (PNG, pasted on the character at
+  /// the reveal).
+  Future<Question> uploadCutout(int id, Uint8List bytes) => _uploadPhoto('/questions/$id/cutout', bytes);
+
   /// The eyes cropped out of the face (shown during the question).
   Future<Question> uploadEyes(int id, Uint8List bytes) => _uploadPhoto('/questions/$id/eyes', bytes);
 

@@ -153,6 +153,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 spacing: question.eyeSpacing,
                 eyesPhotoId: question.photoId,
                 facePhotoId: view.facePhotoId,
+                cutoutPhotoId: view.cutoutPhotoId,
                 faceBox: view.faceBox,
                 name: rightName,
                 nameSize: 34,

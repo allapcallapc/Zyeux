@@ -13,6 +13,8 @@ export interface QuestionRow {
   /** JSON EyeRect, or null. */
   eye_rect: string | null;
   character: string | null;
+  cutout_key: string | null;
+  cutout_content_type: string | null;
 }
 
 /** Where the eyes are in the face photo, in fractions of its size. */
@@ -46,6 +48,8 @@ export interface Question {
   photoId: string | null;
   /** The full face photo - null until uploaded. */
   facePhotoId: string | null;
+  /** The face alone, background removed (PNG) - shown at the reveal. */
+  cutoutPhotoId: string | null;
   /** Where [photoId] was cut from the face photo; null = not cropped yet. */
   eyeRect: EyeRect | null;
   /** The Christmas character; null = a random one each game. */

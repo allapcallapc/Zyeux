@@ -5,6 +5,8 @@ import 'package:web/web.dart' as web;
 import '../models/question.dart';
 import '../services/admin_auth.dart';
 import '../services/api.dart';
+import '../services/face_cutout.dart';
+import '../services/photo_prep.dart';
 import '../widgets/characters.dart';
 import '../widgets/eye_photo.dart';
 import 'question_editor_screen.dart';
@@ -158,9 +160,10 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     }
   }
 
-  /// Questions cropped before the face photo's proportions were saved with
-  /// the crop: measure the photo and save them, so the reveal can grow the
-  /// face around the eyes. Silent and best-effort; runs once per question.
+  /// Brings questions saved by older versions up to date, silently and
+  /// best-effort (each runs once per question):
+  /// - crops saved without the face photo's proportions get them;
+  /// - questions without a cut-out face get one.
   Future<void> _recordFaceProportions(List<Question> questions) async {
     var changed = false;
     for (final q in questions) {
@@ -182,6 +185,21 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
           ),
         );
         image.dispose();
+        changed = true;
+      } catch (_) {
+        // Try again next time the list loads.
+      }
+    }
+    // Questions from before the reveal used a cut-out face: make one.
+    for (final q in questions) {
+      final faceId = q.facePhotoId;
+      final rect = q.eyeRect;
+      if (faceId == null || rect == null || q.cutoutPhotoId != null) continue;
+      try {
+        final face = await prepareFacePhoto(await _api.downloadPhoto(faceId));
+        final outline = await detectFaceOutline(face.bytes) ??
+            fallbackOutline(rect, q.eyeAngle, face.width / face.height);
+        await _api.uploadCutout(q.id, await cutOutFace(face, outline));
         changed = true;
       } catch (_) {
         // Try again next time the list loads.

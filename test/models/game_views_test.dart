@@ -58,6 +58,7 @@ void main() {
       'reveal': {
         'correctIndex': 1,
         'facePhotoId': 'face',
+        'cutoutPhotoId': 'cut',
         'faceBox': {'x': 0.2, 'y': 0.3, 'w': 0.6, 'h': 0.2, 'angle': 5, 'faceAspect': 0.75},
         'counts': [0, 1],
       },
@@ -65,6 +66,7 @@ void main() {
     expect(view.correctIndex, 1);
     expect(view.counts, [0, 1]);
     expect(view.facePhotoId, 'face');
+    expect(view.cutoutPhotoId, 'cut');
     expect(view.faceBox!.eyeRect.width, closeTo(0.6, 1e-9));
     expect(view.faceBox!.aspect, 0.75);
     expect(view.players.single.lastPoints, 750);
