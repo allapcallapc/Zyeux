@@ -204,12 +204,16 @@ class CharacterFrame extends StatelessWidget {
         // nose-ish decorations can move onto them as the face appears.
         var noseShift = Offset.zero;
         var lipShift = Offset.zero;
+        var chinShift = Offset.zero;
         final box = faceBox;
         if (showCutout && box != null && box.cutoutAspect != null && box.nose != null && box.lip != null) {
           final slot = character.faceSlot;
           final w = math.min(slot.width, slot.height * box.cutoutAspect!);
           final h = w / box.cutoutAspect!;
           final faceRect = Rect.fromLTWH(slot.left + (slot.width - w) / 2, slot.top, w, h);
+          // Scarves go just under the chin, never over it.
+          final neck = _neckTops[character];
+          if (neck != null) chinShift = Offset(0, faceRect.bottom - 1 - neck) * t;
           Offset at(Offset p) => Offset(faceRect.left + p.dx * w, faceRect.top + p.dy * h);
           final nose = at(box.nose!);
           final lip = at(box.lip!);
@@ -279,6 +283,7 @@ class CharacterFrame extends StatelessWidget {
                   _Layer.accessories,
                   noseShift: noseShift,
                   lipShift: lipShift,
+                  chinShift: chinShift,
                 ),
               ),
             ),
@@ -451,6 +456,13 @@ const Map<ChristmasCharacter, ({Offset? nose, Offset? lip})> _faceAnchors = {
   ChristmasCharacter.santa: (nose: null, lip: Offset(50, 77)),
 };
 
+/// Top of each character's scarf (grid units): at the reveal it moves to
+/// just under the real face's chin.
+const Map<ChristmasCharacter, double> _neckTops = {
+  ChristmasCharacter.snowman: 72,
+  ChristmasCharacter.penguin: 71,
+};
+
 class _CharacterPainter extends CustomPainter {
   _CharacterPainter(
     this.character,
@@ -459,12 +471,16 @@ class _CharacterPainter extends CustomPainter {
     this.layer, {
     this.noseShift = Offset.zero,
     this.lipShift = Offset.zero,
+    this.chinShift = Offset.zero,
   });
 
   /// How far (grid units) the nose-ish decorations move to land on the
   /// revealed face (see _faceAnchors).
   final Offset noseShift;
   final Offset lipShift;
+
+  /// How far the scarf moves to sit under the revealed face's chin.
+  final Offset chinShift;
 
   final ChristmasCharacter character;
   final EyeShape shape;
@@ -555,12 +571,14 @@ class _CharacterPainter extends CustomPainter {
       d.oval(const Rect.fromLTWH(58, 10, 6, 3.5), _C.holly);
       d.oval(const Rect.fromLTWH(63, 9, 6, 3.5), _C.holly);
       d.circle(const Offset(63.5, 13), 1.6, _C.berry);
-      d.rrect(const Rect.fromLTRB(27, 72, 73, 79), 3, _C.red);
-      d.rrect(const Rect.fromLTRB(57, 75, 65, 95), 2, _C.red);
-      for (final x in const <double>[33, 41, 49]) {
-        d.line(Offset(x, 72.5), Offset(x, 78.5), _C.snow, 1.2);
-      }
-      d.line(const Offset(57.5, 86), const Offset(64.5, 86), _C.snow, 1.2);
+      d.shifted(chinShift, () {
+        d.rrect(const Rect.fromLTRB(27, 72, 73, 79), 3, _C.red);
+        d.rrect(const Rect.fromLTRB(57, 75, 65, 95), 2, _C.red);
+        for (final x in const <double>[33, 41, 49]) {
+          d.line(Offset(x, 72.5), Offset(x, 78.5), _C.snow, 1.2);
+        }
+        d.line(const Offset(57.5, 86), const Offset(64.5, 86), _C.snow, 1.2);
+      });
     }
   }
 
@@ -755,9 +773,11 @@ class _CharacterPainter extends CustomPainter {
       d.shifted(noseShift, () {
         d.path([const Offset(44, 61), const Offset(56, 61), const Offset(50, 69)], _C.carrot);
       });
-      d.rrect(const Rect.fromLTRB(25, 71, 75, 78), 3, _C.red);
-      d.rrect(const Rect.fromLTRB(60, 74, 67, 92), 2, _C.red);
-      d.line(const Offset(60.5, 86), const Offset(66.5, 86), _C.snow, 1.2);
+      d.shifted(chinShift, () {
+        d.rrect(const Rect.fromLTRB(25, 71, 75, 78), 3, _C.red);
+        d.rrect(const Rect.fromLTRB(60, 74, 67, 92), 2, _C.red);
+        d.line(const Offset(60.5, 86), const Offset(66.5, 86), _C.snow, 1.2);
+      });
     }
   }
 
@@ -832,7 +852,8 @@ class _CharacterPainter extends CustomPainter {
       old.spacing != spacing ||
       old.layer != layer ||
       old.noseShift != noseShift ||
-      old.lipShift != lipShift;
+      old.lipShift != lipShift ||
+      old.chinShift != chinShift;
 }
 
 /// Draws in grid units (scaled by [u]).
