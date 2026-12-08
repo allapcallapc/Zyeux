@@ -12,13 +12,12 @@ class AppColors {
   static const gold = Color(0xFFF9A825);
   static const snow = Color(0xFFFAFAF7);
 
-  /// The four answer colors, Kahoot-style - each with its own shape too
-  /// (see AnswerTile), so color-blind guests can tell them apart.
+  /// The four answer colors, Kahoot-style (see AnswerTile).
   static const answers = [
-    Color(0xFFD32F2F), // red, triangle
-    Color(0xFF1565C0), // blue, diamond
-    Color(0xFFF9A825), // gold, circle
-    Color(0xFF2E7D32), // green, square
+    Color(0xFFD32F2F), // red
+    Color(0xFF1565C0), // blue
+    Color(0xFFF9A825), // gold
+    Color(0xFF2E7D32), // green
   ];
 
   static ThemeData get theme {
