@@ -246,7 +246,17 @@ class _FaceLayer extends StatelessWidget {
     // At t = 0 the eye box exactly fills the eye window (like the cropped
     // eyes); at t = 1 the eyes take 55% of the head's width.
     final startW = window.width / b.eyeRect.width;
-    final endW = 0.55 * head.width / b.eyeRect.width;
+    // At the end the eyes take ~55% of the head's width, but the photo is
+    // zoomed in more if needed so it always covers the whole head (its
+    // edges must never show), whatever the eyes' place in the photo.
+    final cx = b.eyeRect.center.dx.clamp(0.05, 0.95);
+    final cy = b.eyeRect.center.dy.clamp(0.05, 0.95);
+    final endW = [
+      0.55 * head.width / b.eyeRect.width,
+      (head.width / 2) / math.min(cx, 1 - cx),
+      aspect * (window.center.dy - head.top) / cy,
+      aspect * (head.bottom - window.center.dy) / (1 - cy),
+    ].reduce(math.max) * 1.04;
     final shownW = startW + (endW - startW) * t;
     final shownH = shownW / aspect;
     final transform = Matrix4.identity()
