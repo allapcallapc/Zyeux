@@ -86,7 +86,12 @@ class _HostScreenState extends State<HostScreen> {
                   padding: const EdgeInsets.all(32),
                   child: view == null
                       ? const Center(child: CircularProgressIndicator())
-                      : _body(view),
+                      : Stack(children: [
+                          Positioned.fill(child: _body(view)),
+                          // Latecomers can scan in at any time.
+                          if (view.phase != Phase.lobby && view.phase != Phase.podium)
+                            Positioned(left: 0, bottom: 0, child: _JoinCorner(code: view.code)),
+                        ]),
                 ),
               ),
               floatingActionButton: view == null || view.phase == Phase.podium
@@ -129,9 +134,7 @@ class _Lobby extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Hash URL: GitHub Pages can't route /join/ABCD paths, but #/join/ABCD
-    // always loads index.html.
-    final joinUrl = '${Uri.base.origin}${Uri.base.path}#/join/${view.code}';
+    final joinUrl = _joinUrl(view.code);
     return Row(
       children: [
         Expanded(
@@ -163,6 +166,32 @@ class _Lobby extends StatelessWidget {
           ]),
         ),
       ],
+    );
+  }
+}
+
+/// The QR code to join this game (hash URL: GitHub Pages can't route
+/// /join/ABCD paths, but #/join/ABCD always loads index.html).
+String _joinUrl(String code) => '${Uri.base.origin}${Uri.base.path}#/join/$code';
+
+/// A small QR code and the game code in a corner of the TV during the
+/// game, for guests who arrive late.
+class _JoinCorner extends StatelessWidget {
+  const _JoinCorner({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        QrImageView(data: _joinUrl(code), size: 120, padding: EdgeInsets.zero),
+        const SizedBox(height: 4),
+        Text('Code $code',
+            style: const TextStyle(color: AppColors.night, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 2)),
+      ]),
     );
   }
 }
