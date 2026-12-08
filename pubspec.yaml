@@ -42,5 +42,5 @@ flutter_launcher_icons:
     generate: true
     image_path: "assets/logo.png"
     # Must match web/manifest.json.
-    background_color: "#0F3D2E"
-    theme_color: "#0F3D2E"
+    background_color: "#0B1630"
+    theme_color: "#0B1630"
