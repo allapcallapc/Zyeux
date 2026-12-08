@@ -17,6 +17,7 @@ class EyeCropper extends StatelessWidget {
     required this.onChanged,
     this.angleDegrees = 0,
     this.shape = EyeShape.pill,
+    this.spacing = kDefaultEyeSpacing,
     this.onDragging,
   });
 
@@ -29,6 +30,7 @@ class EyeCropper extends StatelessWidget {
   /// Tilt of the box, degrees clockwise.
   final double angleDegrees;
   final EyeShape shape;
+  final double spacing;
   final ValueChanged<Rect> onChanged;
 
   /// True while a finger/mouse is on the photo - the editor stops scrolling
@@ -74,7 +76,7 @@ class EyeCropper extends StatelessWidget {
                     onChanged(clamp(rect.shift(Offset(d.delta.dx / size.width, d.delta.dy / size.height)))),
                 child: Stack(fit: StackFit.expand, children: [
                   Image(image: image, fit: BoxFit.fill),
-                  CustomPaint(painter: _CropOverlay(rect, angleDegrees, shape)),
+                  CustomPaint(painter: _CropOverlay(rect, angleDegrees, shape, spacing)),
                 ]),
               ),
             );
@@ -86,18 +88,19 @@ class EyeCropper extends StatelessWidget {
 }
 
 class _CropOverlay extends CustomPainter {
-  _CropOverlay(this.rect, this.angleDegrees, this.shape);
+  _CropOverlay(this.rect, this.angleDegrees, this.shape, this.spacing);
 
   final Rect rect;
   final double angleDegrees;
   final EyeShape shape;
+  final double spacing;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(rect.center.dx * size.width, rect.center.dy * size.height);
     final w = rect.width * size.width;
     final h = rect.height * size.height;
-    final window = shape.holes(Size(w, h)).shift(Offset(-w / 2, -h / 2));
+    final window = shape.holes(Size(w, h), spacing: spacing).shift(Offset(-w / 2, -h / 2));
     final placed = window.transform((Matrix4.identity()
           ..translate(center.dx, center.dy)
           ..rotateZ(angleDegrees * math.pi / 180))
@@ -117,5 +120,5 @@ class _CropOverlay extends CustomPainter {
 
   @override
   bool shouldRepaint(_CropOverlay old) =>
-      old.rect != rect || old.angleDegrees != angleDegrees || old.shape != shape;
+      old.rect != rect || old.angleDegrees != angleDegrees || old.shape != shape || old.spacing != spacing;
 }

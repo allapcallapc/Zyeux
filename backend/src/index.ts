@@ -184,6 +184,7 @@ admin.post("/games", async (c) => {
         choices: parseChoices(r.choices),
         character: r.character,
         eyeShape: parseEyeRect(r.eye_rect)?.shape ?? "pill",
+        eyeSpacing: parseEyeRect(r.eye_rect)?.spacing,
       })),
       { count },
     );
@@ -239,6 +240,10 @@ function parseEyeRect(raw: unknown): EyeRect | null {
   const rect: EyeRect = { x: x as number, y: y as number, w: w as number, h: h as number };
   if (typeof angle === "number" && angle !== 0) rect.angle = angle;
   if ((value as Record<string, unknown>).shape === "circles") rect.shape = "circles";
+  const spacing = (value as Record<string, unknown>).spacing;
+  if (typeof spacing === "number" && Number.isFinite(spacing) && spacing >= 0.2 && spacing <= 0.9) {
+    rect.spacing = spacing;
+  }
   return rect;
 }
 

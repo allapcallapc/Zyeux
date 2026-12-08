@@ -135,6 +135,7 @@ class QuestionInput {
     this.eyeRect,
     this.eyeAngle = 0,
     this.eyeShape = 'pill',
+    this.eyeSpacing = 0.5,
     this.character,
   });
 
@@ -143,12 +144,13 @@ class QuestionInput {
   final Rect? eyeRect;
   final double eyeAngle;
   final String eyeShape;
+  final double eyeSpacing;
   final String? character;
 
   Map<String, Object?> toJson() => {
         'answer': answer,
         'choices': choices,
-        'eyeRect': eyeRectToJson(eyeRect, eyeAngle, eyeShape),
+        'eyeRect': eyeRectToJson(eyeRect, eyeAngle, eyeShape, eyeSpacing),
         'character': character,
       };
 }

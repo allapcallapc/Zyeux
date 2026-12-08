@@ -13,6 +13,7 @@ class Question {
     this.eyeRect,
     this.eyeAngle = 0,
     this.eyeShape,
+    this.eyeSpacing = 0.5,
     this.character,
   });
 
@@ -40,6 +41,10 @@ class Question {
   /// An EyeShape name: "pill" (one window) or "circles" (two round holes).
   final String? eyeShape;
 
+  /// Distance between the two eye circles (circles shape), as a fraction
+  /// of the eye box's width.
+  final double eyeSpacing;
+
   /// A ChristmasCharacter name; null = a random one each game.
   final String? character;
 
@@ -64,11 +69,20 @@ class Question {
             ),
       eyeAngle: (rect?['angle'] as num?)?.toDouble() ?? 0,
       eyeShape: rect?['shape'] as String?,
+      eyeSpacing: (rect?['spacing'] as num?)?.toDouble() ?? 0.5,
       character: json['character'] as String?,
     );
   }
 }
 
-Map<String, Object>? eyeRectToJson(Rect? r, double angle, String shape) => r == null
+Map<String, Object>? eyeRectToJson(Rect? r, double angle, String shape, double spacing) => r == null
     ? null
-    : {'x': r.left, 'y': r.top, 'w': r.width, 'h': r.height, 'angle': angle, 'shape': shape};
+    : {
+        'x': r.left,
+        'y': r.top,
+        'w': r.width,
+        'h': r.height,
+        'angle': angle,
+        'shape': shape,
+        'spacing': spacing,
+      };

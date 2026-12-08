@@ -1,9 +1,11 @@
 import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, Size;
 
 import 'package:web/web.dart' as web;
+
+import '../widgets/characters.dart' show eyeCircles, kDefaultEyeSpacing;
 
 /// Photos at or under this size are decoded at full size; bigger ones (a
 /// Galaxy A17 takes 50 MP / ~10 MB shots) are scaled down while decoding.
@@ -53,6 +55,7 @@ Future<Uint8List> cropEyes(
   Rect rect, {
   double angleDegrees = 0,
   bool circlesOnly = false,
+  double spacing = kDefaultEyeSpacing,
 }) async {
   final blob = web.Blob(<web.BlobPart>[face.bytes.toJS].toJS);
   final bitmap = await web.window.createImageBitmap(blob).toDart;
@@ -73,11 +76,13 @@ Future<Uint8List> cropEyes(
   bitmap.close();
   if (circlesOnly) {
     context.resetTransform();
-    final radius = math.min(outH / 2, outW * 0.24);
+    final c = eyeCircles(Size(outW.toDouble(), outH.toDouble()), spacing);
     context.globalCompositeOperation = 'destination-in';
     context.beginPath();
-    context.arc(outW / 4, outH / 2, radius, 0, 2 * math.pi);
-    context.arc(outW * 3 / 4, outH / 2, radius, 0, 2 * math.pi);
+    context.arc(c.left.dx, c.left.dy, c.radius, 0, 2 * math.pi);
+    context.closePath();
+    context.moveTo(c.right.dx + c.radius, c.right.dy);
+    context.arc(c.right.dx, c.right.dy, c.radius, 0, 2 * math.pi);
     context.fill();
     context.globalCompositeOperation = 'destination-over';
     context.fillStyle = 'black'.toJS;

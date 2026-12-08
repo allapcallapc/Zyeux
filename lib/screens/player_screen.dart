@@ -127,6 +127,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 child: CharacterFrame(
                   character: question.character,
       shape: question.eyeShape,
+      spacing: question.eyeSpacing,
                   eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
                 ),
               ),

@@ -233,6 +233,7 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
                                 : CharacterFrame(
                                     character: ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
                                     shape: EyeShape.fromName(q.eyeShape),
+                                    spacing: q.eyeSpacing,
                                     eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
                                   ),
                           ),

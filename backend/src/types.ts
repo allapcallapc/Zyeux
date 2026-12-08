@@ -26,6 +26,9 @@ export interface EyeRect {
   angle?: number;
   /** "circles": one round hole per eye instead of one window. */
   shape?: "circles";
+  /** Circles mode: distance between the circles' centers, fraction of
+   * the box width. Missing = 0.5. */
+  spacing?: number;
 }
 
 /** A question as returned by the API. */

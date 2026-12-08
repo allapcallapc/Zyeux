@@ -16,6 +16,7 @@ class QuestionView {
         photoId = json['photoId'] as String,
         character = ChristmasCharacter.fromName(json['character'] as String?) ?? ChristmasCharacter.snowman,
         eyeShape = EyeShape.fromName(json['eyeShape'] as String?),
+        eyeSpacing = (json['eyeSpacing'] as num?)?.toDouble() ?? kDefaultEyeSpacing,
         choices = (json['choices'] as List).cast<String>(),
         remainingMs = json['remainingMs'] as int;
 
@@ -25,6 +26,7 @@ class QuestionView {
   final String photoId;
   final ChristmasCharacter character;
   final EyeShape eyeShape;
+  final double eyeSpacing;
   final List<String> choices;
   final int remainingMs;
   final DateTime receivedAt;

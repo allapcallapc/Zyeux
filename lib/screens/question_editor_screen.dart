@@ -51,6 +51,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   Rect? _eyeRect;
   late double _eyeAngle = widget.question?.eyeAngle ?? 0;
   late EyeShape _eyeShape = EyeShape.fromName(widget.question?.eyeShape);
+  late double _eyeSpacing = widget.question?.eyeSpacing ?? kDefaultEyeSpacing;
   late ChristmasCharacter? _character = ChristmasCharacter.fromName(widget.question?.character);
 
   /// A new face photo was picked: upload it on save.
@@ -177,6 +178,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       eyeRect: _eyeRect,
       eyeAngle: _eyeAngle,
       eyeShape: _eyeShape.name,
+      eyeSpacing: _eyeSpacing,
       character: _character?.name,
     );
     setState(() => _busy = true);
@@ -190,6 +192,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           _eyeRect!,
           angleDegrees: _eyeAngle,
           circlesOnly: _eyeShape == EyeShape.circles,
+          spacing: _eyeSpacing,
         ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -334,12 +337,32 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         rect: rect,
         angleDegrees: _eyeAngle,
         shape: _eyeShape,
+        spacing: _eyeSpacing,
         onDragging: (dragging) => setState(() => _dragging = dragging),
         onChanged: (r) => setState(() {
           _eyeRect = r;
           _cropChanged = true;
         }),
       ),
+      if (_eyeShape == EyeShape.circles) ...[
+        Row(children: [
+          const Icon(Icons.compress, size: 20),
+          Expanded(
+            child: Slider(
+              value: _eyeSpacing.clamp(kMinEyeSpacing, kMaxEyeSpacing),
+              min: kMinEyeSpacing,
+              max: kMaxEyeSpacing,
+              onChanged: (v) => setState(() {
+                _eyeSpacing = v;
+                _cropChanged = true;
+              }),
+            ),
+          ),
+          const Icon(Icons.expand, size: 20),
+        ]),
+        const Text('Écart entre les yeux',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.white54)),
+      ],
       Row(children: [
         const Tooltip(message: 'Incliner le cadre', child: Icon(Icons.rotate_left, size: 20)),
         Expanded(
@@ -406,6 +429,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           CharacterFrame(
             character: preview,
             shape: _eyeShape,
+            spacing: _eyeSpacing,
             eyes: face == null || rect == null || size == null
                 ? const Center(child: Icon(Icons.visibility, color: Colors.white54))
                 : CroppedImage(image: face, imageAspect: size.aspectRatio, rect: rect, angleDegrees: _eyeAngle),

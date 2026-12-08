@@ -20,6 +20,7 @@ void main() {
         'photoId': 'abc',
         'character': 'reindeer',
         'eyeShape': 'circles',
+        'eyeSpacing': 0.6,
         'choices': ['Alex', 'Bea', 'Cam', 'Dom'],
         'remainingMs': 15000,
       },
@@ -33,6 +34,7 @@ void main() {
     expect(view.facePhotoId, isNull);
     expect(view.question!.character, ChristmasCharacter.reindeer);
     expect(view.question!.eyeShape, EyeShape.circles);
+    expect(view.question!.eyeSpacing, 0.6);
   });
 
   test('host view at the reveal', () {

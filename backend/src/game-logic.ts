@@ -29,6 +29,8 @@ export interface QuestionDef {
   character?: string | null;
   /** "circles": one round hole per eye; anything else: one window. */
   eyeShape?: string;
+  /** Circles mode: distance between the circles, fraction of the width. */
+  eyeSpacing?: number;
   answer: string;
   /** Other names to offer. Empty: picked at random from the names used in
    * the other questions. */
@@ -44,6 +46,7 @@ export interface Question {
   facePhotoId: string | null;
   character: Character;
   eyeShape: "pill" | "circles";
+  eyeSpacing: number;
   choices: string[];
   correctIndex: number;
 }
@@ -165,6 +168,7 @@ export function buildQuestions(
         facePhotoId: def.faceKey ? photoIdFromKey(def.faceKey) : null,
         character,
         eyeShape: def.eyeShape === "circles" ? ("circles" as const) : ("pill" as const),
+        eyeSpacing: def.eyeSpacing ?? 0.5,
         choices,
         correctIndex: choices.indexOf(answer),
       };
@@ -352,6 +356,7 @@ interface QuestionView {
   photoId: string;
   character: Character;
   eyeShape: "pill" | "circles";
+  eyeSpacing: number;
   choices: string[];
   remainingMs: number;
 }
@@ -416,6 +421,7 @@ function questionView(state: GameState, question: Question, now: number): Questi
     photoId: question.photoId,
     character: question.character,
     eyeShape: question.eyeShape,
+    eyeSpacing: question.eyeSpacing,
     choices: question.choices,
     // Relative, not a timestamp: phones' clocks don't agree with the
     // server's, but they all agree on "N ms from when this arrived".

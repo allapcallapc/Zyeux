@@ -37,18 +37,42 @@ enum EyeShape {
   static EyeShape fromName(String? name) =>
       EyeShape.values.where((s) => s.name == name).firstOrNull ?? EyeShape.pill;
 
-  /// The holes, for an eye box of [size] at the origin. The two circles sit
-  /// at 1/4 and 3/4 of the width - the cropper shows the same circles, so
+  /// The holes, for an eye box of [size] at the origin. In circles mode,
+  /// [spacing] is the distance between the two circles' centers, as a
+  /// fraction of the box width - the cropper shows the same circles, so
   /// each eye is placed in its hole.
-  Path holes(Size size) => switch (this) {
-        EyeShape.pill => Path()
-          ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2))),
-        EyeShape.circles => Path()
-          ..addOval(Rect.fromCircle(center: Offset(size.width / 4, size.height / 2), radius: _circleRadius(size)))
-          ..addOval(Rect.fromCircle(center: Offset(size.width * 3 / 4, size.height / 2), radius: _circleRadius(size))),
-      };
+  Path holes(Size size, {double spacing = kDefaultEyeSpacing}) {
+    if (this == EyeShape.pill) {
+      return Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2)));
+    }
+    final c = eyeCircles(size, spacing);
+    return Path()
+      ..addOval(Rect.fromCircle(center: c.left, radius: c.radius))
+      ..addOval(Rect.fromCircle(center: c.right, radius: c.radius));
+  }
+}
 
-  static double _circleRadius(Size size) => math.min(size.height / 2, size.width * 0.24);
+const double kDefaultEyeSpacing = 0.5;
+const double kMinEyeSpacing = 0.25;
+const double kMaxEyeSpacing = 0.8;
+
+/// The two eye circles in a box of [size]: centered at [spacing] apart
+/// (fraction of the width) around the middle, as big as fits without
+/// leaving the box or touching each other. photo_prep.dart's cropEyes masks
+/// with the same circles.
+({Offset left, Offset right, double radius}) eyeCircles(Size size, double spacing) {
+  final s = spacing.clamp(kMinEyeSpacing, kMaxEyeSpacing);
+  final gap = s * size.width;
+  final radius = math.min(
+    size.height / 2,
+    math.min(gap / 2 * 0.95, (size.width - gap) / 2),
+  );
+  final cy = size.height / 2;
+  return (
+    left: Offset(size.width / 2 - gap / 2, cy),
+    right: Offset(size.width / 2 + gap / 2, cy),
+    radius: radius,
+  );
 }
 
 /// Width / height of the eye window - the eye cropper uses the same ratio so
@@ -70,10 +94,14 @@ class CharacterFrame extends StatelessWidget {
     required this.character,
     required this.eyes,
     this.shape = EyeShape.pill,
+    this.spacing = kDefaultEyeSpacing,
   });
 
   final ChristmasCharacter character;
   final EyeShape shape;
+
+  /// Distance between the eye circles (circles mode), fraction of the window.
+  final double spacing;
 
   /// Fills the eye window (use BoxFit.cover for a photo).
   final Widget eyes;
@@ -86,16 +114,16 @@ class CharacterFrame extends StatelessWidget {
         final u = constraints.maxWidth / _gridW;
         final window = _windowRect(character).let((r) => Rect.fromLTWH(r.left * u, r.top * u, r.width * u, r.height * u));
         return Stack(children: [
-          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, front: false))),
+          Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, front: false))),
           Positioned.fromRect(
             rect: window,
             child: ClipPath(
-              clipper: _HolesClipper(shape),
+              clipper: _HolesClipper(shape, spacing),
               child: ColoredBox(color: Colors.black, child: SizedBox.expand(child: eyes)),
             ),
           ),
           Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _CharacterPainter(character, shape, front: true))),
+            child: IgnorePointer(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, front: true))),
           ),
         ]);
       }),
@@ -159,22 +187,24 @@ extension<T> on T {
 // under the eye photo, `front: true` over it.
 
 class _HolesClipper extends CustomClipper<Path> {
-  _HolesClipper(this.shape);
+  _HolesClipper(this.shape, this.spacing);
 
   final EyeShape shape;
+  final double spacing;
 
   @override
-  Path getClip(Size size) => shape.holes(size);
+  Path getClip(Size size) => shape.holes(size, spacing: spacing);
 
   @override
-  bool shouldReclip(_HolesClipper old) => old.shape != shape;
+  bool shouldReclip(_HolesClipper old) => old.shape != shape || old.spacing != spacing;
 }
 
 class _CharacterPainter extends CustomPainter {
-  _CharacterPainter(this.character, this.shape, {required this.front});
+  _CharacterPainter(this.character, this.shape, this.spacing, {required this.front});
 
   final ChristmasCharacter character;
   final EyeShape shape;
+  final double spacing;
   final bool front;
 
   @override
@@ -201,7 +231,7 @@ class _CharacterPainter extends CustomPainter {
   void _frame(_Draw d, Color color) {
     final window = _windowRect(character);
     final holes = shape
-        .holes(Size(window.width * d.u, window.height * d.u))
+        .holes(Size(window.width * d.u, window.height * d.u), spacing: spacing)
         .shift(Offset(window.left * d.u, window.top * d.u));
     d.canvas.drawPath(
       holes,
@@ -417,7 +447,7 @@ class _CharacterPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CharacterPainter old) =>
-      old.character != character || old.shape != shape || old.front != front;
+      old.character != character || old.shape != shape || old.spacing != spacing || old.front != front;
 }
 
 /// Draws in grid units (scaled by [u]).

@@ -182,6 +182,7 @@ class _Question extends StatelessWidget {
     final character = CharacterFrame(
       character: question.character,
       shape: question.eyeShape,
+      spacing: question.eyeSpacing,
       eyes: EyePhoto(photoId: question.photoId, radius: 0, fit: BoxFit.cover),
     );
     // TV layout: the picture takes the whole height on the left, the
