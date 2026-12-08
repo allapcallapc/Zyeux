@@ -147,8 +147,9 @@ class CharacterFrame extends StatelessWidget {
   final ImageProvider? face;
   final FaceBox? faceBox;
 
-  /// The face alone, background removed: at the reveal it's pasted on the
-  /// character's head, which stays drawn around it.
+  /// The face alone, background removed: at the reveal it takes the place
+  /// of the character's drawn head (which fades out), under its hat and
+  /// accessories.
   final ImageProvider? cutout;
 
   /// 0 = only the eyes; 1 = the face is the character's head.
@@ -170,6 +171,13 @@ class CharacterFrame extends StatelessWidget {
         final head = px(character.head);
         return Stack(children: [
           Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.back))),
+          if (!showCutout || t < 1)
+            Positioned.fill(
+              child: Opacity(
+                opacity: showCutout ? 1 - t : 1,
+                child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.head)),
+              ),
+            ),
           if (!faded || t < 1)
             Positioned.fromRect(
               rect: window,
@@ -369,7 +377,7 @@ class _HolesClipper extends CustomClipper<Path> {
   bool shouldReclip(_HolesClipper old) => old.shape != shape || old.spacing != spacing;
 }
 
-enum _Layer { back, features, accessories }
+enum _Layer { back, head, features, accessories }
 
 class _CharacterPainter extends CustomPainter {
   _CharacterPainter(this.character, this.shape, this.spacing, this.layer);
@@ -379,7 +387,11 @@ class _CharacterPainter extends CustomPainter {
   final double spacing;
   final _Layer layer;
 
-  bool get front => layer != _Layer.back;
+  bool get front => layer == _Layer.features || layer == _Layer.accessories;
+
+  /// The character's drawn head (snowball, gingerbread head...): hidden at
+  /// the reveal when the cut-out face takes its place.
+  bool get _h => layer == _Layer.head;
 
   /// Drawn face parts: window frame, nose, cheeks... (fade at the reveal).
   bool get _f => layer == _Layer.features;
@@ -424,16 +436,20 @@ class _CharacterPainter extends CustomPainter {
 
   // Snowman
   void _snowmanBack(_Draw d) {
+    if (_h) {
+      d.circle(const Offset(50, 46), 28, _C.snow, stroke: _C.snowShade);
+      return;
+    }
     d.line(const Offset(24, 92), const Offset(6, 76), _C.branch, 2.5);
     d.line(const Offset(11, 80), const Offset(4, 82), _C.branch, 2);
     d.line(const Offset(76, 92), const Offset(94, 76), _C.branch, 2.5);
     d.line(const Offset(89, 80), const Offset(96, 82), _C.branch, 2);
     d.circle(const Offset(50, 101), 31, _C.snow, stroke: _C.snowShade);
-    d.circle(const Offset(50, 46), 28, _C.snow, stroke: _C.snowShade);
     for (final y in const <double>[94, 106, 118]) {
       d.circle(Offset(50, y), 2.6, _C.coal);
     }
   }
+
 
   void _snowmanFront(_Draw d) {
     if (_f) {
@@ -464,13 +480,17 @@ class _CharacterPainter extends CustomPainter {
 
   // Gingerbread
   void _gingerBack(_Draw d) {
+    if (_h) {
+      d.circle(const Offset(50, 42), 29, _C.ginger);
+      return;
+    }
     d.line(const Offset(32, 78), const Offset(10, 93), _C.ginger, 15);
     d.line(const Offset(68, 78), const Offset(90, 93), _C.ginger, 15);
     d.line(const Offset(41, 108), const Offset(35, 126), _C.ginger, 17);
     d.line(const Offset(59, 108), const Offset(65, 126), _C.ginger, 17);
     d.rrect(const Rect.fromLTRB(28, 62, 72, 116), 16, _C.ginger);
-    d.circle(const Offset(50, 42), 29, _C.ginger);
   }
+
 
   void _gingerFront(_Draw d) {
     if (_f) {
@@ -493,6 +513,11 @@ class _CharacterPainter extends CustomPainter {
 
   // Reindeer
   void _reindeerBack(_Draw d) {
+    if (_h) {
+      d.oval(Rect.fromCenter(center: const Offset(50, 62), width: 62, height: 70), _C.fur);
+      d.oval(Rect.fromCenter(center: const Offset(50, 87), width: 34, height: 24), _C.furLight);
+      return;
+    }
     for (final side in [-1.0, 1.0]) {
       Offset m(double x, double y) => Offset(50 + side * (50 - x), y);
       d.line(m(38, 30), m(25, 2), _C.antler, 3.5);
@@ -501,9 +526,8 @@ class _CharacterPainter extends CustomPainter {
       d.rotatedOval(m(19, 40), 18, 8.5, side * -0.45, _C.fur);
       d.rotatedOval(m(19, 40), 10, 4, side * -0.45, _C.furLight);
     }
-    d.oval(Rect.fromCenter(center: const Offset(50, 62), width: 62, height: 70), _C.fur);
-    d.oval(Rect.fromCenter(center: const Offset(50, 87), width: 34, height: 24), _C.furLight);
   }
+
 
   void _reindeerFront(_Draw d) {
     if (_f) {
@@ -523,6 +547,10 @@ class _CharacterPainter extends CustomPainter {
 
   // Elf
   void _elfBack(_Draw d) {
+    if (_h) {
+      d.circle(const Offset(50, 62), 27, _C.skin);
+      return;
+    }
     d.path([const Offset(26, 52), const Offset(5, 38), const Offset(27, 68)], _C.skin);
     d.path([const Offset(74, 52), const Offset(95, 38), const Offset(73, 68)], _C.skin);
     final collar = <Offset>[const Offset(18, 92)];
@@ -530,10 +558,10 @@ class _CharacterPainter extends CustomPainter {
       collar.add(Offset(18 + i * 8, i.isEven ? 104 : 90));
     }
     collar.add(const Offset(82, 92));
-    d.circle(const Offset(50, 62), 27, _C.skin);
     d.rrect(const Rect.fromLTRB(26, 92, 74, 133), 10, _C.elfGreen);
     d.path(collar, _C.red);
   }
+
 
   void _elfFront(_Draw d) {
     if (_f) {
@@ -558,6 +586,10 @@ class _CharacterPainter extends CustomPainter {
 
   // Santa
   void _santaBack(_Draw d) {
+    if (_h) {
+      d.circle(const Offset(50, 58), 29, _C.skin);
+      return;
+    }
     for (final p in const [
       Offset(24, 62),
       Offset(76, 62),
@@ -569,11 +601,11 @@ class _CharacterPainter extends CustomPainter {
     ]) {
       d.circle(p, 14, _C.snow, stroke: _C.snowShade);
     }
-    d.circle(const Offset(50, 58), 29, _C.skin);
     d.rrect(const Rect.fromLTRB(24, 104, 76, 133), 12, _C.red);
     d.rrect(const Rect.fromLTRB(24, 112, 76, 118), 0, _C.hat);
     d.rrect(const Rect.fromLTRB(45, 111, 55, 119), 1.5, _C.gold);
   }
+
 
   void _santaFront(_Draw d) {
     if (_f) {
@@ -601,14 +633,20 @@ class _CharacterPainter extends CustomPainter {
 
   // Penguin
   void _penguinBack(_Draw d) {
+    if (_h) {
+      // The black top of the head and the white face mask.
+      d.oval(Rect.fromCenter(center: const Offset(50, 50), width: 72, height: 62), _C.penguin);
+      d.oval(Rect.fromCenter(center: const Offset(50, 47), width: 66, height: 40), _C.snow);
+      return;
+    }
     d.rotatedOval(const Offset(14, 84), 14, 40, 0.3, _C.penguin);
     d.rotatedOval(const Offset(86, 84), 14, 40, -0.3, _C.penguin);
-    d.oval(Rect.fromCenter(center: const Offset(50, 76), width: 78, height: 108), _C.penguin);
-    d.oval(Rect.fromCenter(center: const Offset(50, 88), width: 54, height: 80), _C.snow);
-    d.oval(Rect.fromCenter(center: const Offset(50, 47), width: 66, height: 40), _C.snow);
+    d.oval(Rect.fromCenter(center: const Offset(50, 90), width: 78, height: 84), _C.penguin);
+    d.oval(Rect.fromCenter(center: const Offset(50, 92), width: 54, height: 72), _C.snow);
     d.oval(Rect.fromCenter(center: const Offset(39, 129), width: 16, height: 7), _C.carrot);
     d.oval(Rect.fromCenter(center: const Offset(61, 129), width: 16, height: 7), _C.carrot);
   }
+
 
   void _penguinFront(_Draw d) {
     if (_f) _frame(d, _C.penguin);
@@ -630,6 +668,10 @@ class _CharacterPainter extends CustomPainter {
 
   // Turkey
   void _turkeyBack(_Draw d) {
+    if (_h) {
+      d.circle(const Offset(50, 57), 28, _C.turkeyHead);
+      return;
+    }
     const colors = [_C.red, _C.carrot, _C.gold, _C.fur, _C.gold, _C.carrot, _C.red];
     for (var i = 0; i < colors.length; i++) {
       final angle = -1.25 + i * (2.5 / (colors.length - 1));
@@ -645,7 +687,6 @@ class _CharacterPainter extends CustomPainter {
     d.line(const Offset(43, 120), const Offset(40, 131), _C.carrot, 2.5);
     d.line(const Offset(57, 120), const Offset(60, 131), _C.carrot, 2.5);
     d.oval(Rect.fromCenter(center: const Offset(50, 98), width: 52, height: 50), _C.fur);
-    d.circle(const Offset(50, 57), 28, _C.turkeyHead);
   }
 
   void _turkeyFront(_Draw d) {
