@@ -11,7 +11,7 @@ enum ChristmasCharacter {
   elf('Lutin', 58, Rect.fromLTWH(23, 35, 54, 54), (left: 26, top: 39, width: 48, height: 59)),
   santa('Père Noël', 54, Rect.fromLTWH(22, 30, 56, 58), (left: 24, top: 35, width: 52, height: 69)),
   penguin('Pingouin', 46, Rect.fromLTWH(20, 22, 60, 54), (left: 26, top: 21, width: 48, height: 61)),
-  turkey('Dinde', 54, Rect.fromLTWH(22, 29, 56, 56), (left: 26, top: 30, width: 48, height: 62));
+  turkey('Dinde rôtie', 68, Rect.fromLTWH(20, 44, 60, 52), (left: 26, top: 44, width: 48, height: 58));
 
   const ChristmasCharacter(this.label, this.eyeCenterY, this.head, this.faceSlot);
 
@@ -679,36 +679,58 @@ class _CharacterPainter extends CustomPainter {
 
 
   // Turkey
+  // Roast turkey: the Christmas meal on its platter. The eyes peek out of
+  // the roast; at the reveal the face sits on it, between the drumsticks.
   void _turkeyBack(_Draw d) {
-    if (_h) {
-      d.circle(const Offset(50, 57), 28, _C.turkeyHead);
-      return;
+    if (_h) return; // The roast stays: it's the costume.
+    // Platter and garnish.
+    d.oval(Rect.fromCenter(center: const Offset(50, 114), width: 98, height: 32), _C.platterRim);
+    d.oval(Rect.fromCenter(center: const Offset(50, 113), width: 88, height: 25), _C.platter);
+    for (final p in const [Offset(10, 106), Offset(22, 116), Offset(78, 116), Offset(90, 106), Offset(50, 121)]) {
+      d.rotatedOval(p, 16, 8, (p.dx - 50) / 120, _C.lettuce);
     }
-    const colors = [_C.red, _C.carrot, _C.gold, _C.fur, _C.gold, _C.carrot, _C.red];
-    for (var i = 0; i < colors.length; i++) {
-      final angle = -1.25 + i * (2.5 / (colors.length - 1));
-      d.canvas.save();
-      d.canvas.translate(50 * d.u, 74 * d.u);
-      d.canvas.rotate(angle);
-      d.canvas.drawOval(
-        Rect.fromLTWH(-8 * d.u, -64 * d.u, 16 * d.u, 50 * d.u),
-        Paint()..color = colors[i],
-      );
-      d.canvas.restore();
+    for (final p in const [
+      Offset(16, 110),
+      Offset(19, 113),
+      Offset(84, 110),
+      Offset(81, 113),
+      Offset(30, 120),
+      Offset(70, 120),
+      Offset(46, 123),
+      Offset(54, 123),
+    ]) {
+      d.circle(p, 2.2, _C.cranberry);
     }
-    d.line(const Offset(43, 120), const Offset(40, 131), _C.carrot, 2.5);
-    d.line(const Offset(57, 120), const Offset(60, 131), _C.carrot, 2.5);
-    d.oval(Rect.fromCenter(center: const Offset(50, 98), width: 52, height: 50), _C.fur);
+    // Drumsticks, behind the roast.
+    d.line(const Offset(30, 58), const Offset(20, 30), _C.roastDark, 15);
+    d.line(const Offset(70, 58), const Offset(80, 30), _C.roastDark, 15);
+    d.line(const Offset(20, 30), const Offset(16, 20), _C.bone, 4);
+    d.line(const Offset(80, 30), const Offset(84, 20), _C.bone, 4);
+    // The roast, golden and glazed.
+    d.oval(Rect.fromCenter(center: const Offset(50, 76), width: 80, height: 60), _C.roastDark);
+    d.oval(Rect.fromCenter(center: const Offset(50, 73), width: 74, height: 52), _C.roast);
+    d.rotatedOval(const Offset(36, 60), 18, 7, -0.5, _C.roastShine);
+    d.rotatedOval(const Offset(66, 62), 10, 4, 0.5, _C.roastShine);
   }
 
   void _turkeyFront(_Draw d) {
-    if (_f) _frame(d, _C.furDark);
+    if (_f) _frame(d, _C.roastDark);
     if (_a) {
-      d.path([const Offset(45, 69), const Offset(55, 69), const Offset(50, 77)], _C.gold);
-      d.oval(Rect.fromCenter(center: const Offset(55, 80), width: 5, height: 13), _C.rudolph);
-      d.arc(const Rect.fromLTRB(30, 84, 70, 108), 0.15 * math.pi, 0.7 * math.pi, _C.furDark, 1.5);
+      // Paper frills on the drumstick bones.
+      for (final c in const [Offset(15, 17), Offset(85, 17)]) {
+        d.circle(c, 5, _C.snow, stroke: _C.snowShade);
+        for (var i = 0; i < 8; i++) {
+          final a = i * math.pi / 4;
+          d.line(c, c + Offset(math.cos(a), math.sin(a)) * 6.5, _C.snow, 1.6);
+        }
+      }
+      // A sprig of holly on top of the roast.
+      d.oval(const Rect.fromLTWH(44, 44, 7, 4), _C.holly);
+      d.oval(const Rect.fromLTWH(50, 43, 7, 4), _C.holly);
+      d.circle(const Offset(50.5, 46), 1.8, _C.berry);
     }
   }
+
 
 
   @override
@@ -842,5 +864,12 @@ class _C {
   static const elfGreenDark = Color(0xFF1B5E20);
   static const santaNose = Color(0xFFEF9A9A);
   static const penguin = Color(0xFF263238);
-  static const turkeyHead = Color(0xFFA1887F);
+  static const roast = Color(0xFFC9772E);
+  static const roastDark = Color(0xFF8D4A1C);
+  static const roastShine = Color(0x55FFE0B2);
+  static const bone = Color(0xFFF3E5C8);
+  static const platter = Color(0xFFF5F5F5);
+  static const platterRim = Color(0xFFB0BEC5);
+  static const lettuce = Color(0xFF7CB342);
+  static const cranberry = Color(0xFFC62828);
 }
