@@ -5,15 +5,15 @@ import 'package:flutter/material.dart';
 /// The Christmas characters a question's eyes can peek through. The names
 /// match backend/src/game-logic.ts's CHARACTERS - keep both in step.
 enum ChristmasCharacter {
-  snowman('Bonhomme de neige', 44, Rect.fromLTWH(22, 18, 56, 56)),
-  gingerbread("Bonhomme pain d'épices", 42, Rect.fromLTWH(21, 13, 58, 58)),
-  reindeer('Renne', 52, Rect.fromLTWH(20, 28, 60, 66)),
-  elf('Lutin', 58, Rect.fromLTWH(23, 35, 54, 54)),
-  santa('Père Noël', 54, Rect.fromLTWH(22, 30, 56, 58)),
-  penguin('Pingouin', 46, Rect.fromLTWH(20, 22, 60, 54)),
-  turkey('Dinde', 54, Rect.fromLTWH(22, 29, 56, 56));
+  snowman('Bonhomme de neige', 44, Rect.fromLTWH(22, 18, 56, 56), (left: 27, top: 15, width: 46)),
+  gingerbread("Bonhomme pain d'épices", 42, Rect.fromLTWH(21, 13, 58, 58), (left: 24, top: 12, width: 52)),
+  reindeer('Renne', 52, Rect.fromLTWH(20, 28, 60, 66), (left: 21, top: 24, width: 58)),
+  elf('Lutin', 58, Rect.fromLTWH(23, 35, 54, 54), (left: 26, top: 39, width: 48)),
+  santa('Père Noël', 54, Rect.fromLTWH(22, 30, 56, 58), (left: 24, top: 35, width: 52)),
+  penguin('Pingouin', 46, Rect.fromLTWH(20, 22, 60, 54), (left: 26, top: 21, width: 48)),
+  turkey('Dinde', 54, Rect.fromLTWH(22, 29, 56, 56), (left: 26, top: 30, width: 48));
 
-  const ChristmasCharacter(this.label, this.eyeCenterY, this.head);
+  const ChristmasCharacter(this.label, this.eyeCenterY, this.head, this.faceSlot);
 
   final String label;
 
@@ -21,8 +21,15 @@ enum ChristmasCharacter {
   final double eyeCenterY;
 
   /// The oval the person's face fills at the reveal (grid units): the
-  /// character's head, under its hat and accessories.
+  /// character's head, under its hat and accessories. Used when there's no
+  /// cut-out face (the face photo grows into it).
   final Rect head;
+
+  /// Where a cut-out face goes at the reveal (grid units): its top edge
+  /// tucks under the hat brim and it spans the width between the
+  /// decorations (ears, antlers, beard...); its height follows the face, so
+  /// the chin reaches the collar or scarf. Tuned by eye for each drawing.
+  final ({double left, double top, double width}) faceSlot;
 
   static ChristmasCharacter? fromName(String? name) =>
       ChristmasCharacter.values.where((c) => c.name == name).firstOrNull;
@@ -190,14 +197,18 @@ class CharacterFrame extends StatelessWidget {
               ),
             ),
           if (showCutout)
-            // Pops onto the head with a little overshoot.
-            Positioned.fromRect(
-              rect: head.inflate(head.width * 0.04),
+            // Fills the face slot's width so the hat, ears, collar... touch
+            // it; no height set, so the whole face shows (chin included).
+            // Pops in with a little overshoot.
+            Positioned(
+              left: character.faceSlot.left * u,
+              top: character.faceSlot.top * u,
+              width: character.faceSlot.width * u,
               child: Transform.scale(
                 scale: 0.3 + 0.7 * Curves.easeOutBack.transform(raw),
                 child: Opacity(
                   opacity: t,
-                  child: Image(image: cutout!, fit: BoxFit.contain),
+                  child: Image(image: cutout!, fit: BoxFit.fitWidth),
                 ),
               ),
             ),
@@ -553,13 +564,7 @@ class _CharacterPainter extends CustomPainter {
     }
     d.path([const Offset(26, 52), const Offset(5, 38), const Offset(27, 68)], _C.skin);
     d.path([const Offset(74, 52), const Offset(95, 38), const Offset(73, 68)], _C.skin);
-    final collar = <Offset>[const Offset(18, 92)];
-    for (var i = 0; i <= 8; i++) {
-      collar.add(Offset(18 + i * 8, i.isEven ? 104 : 90));
-    }
-    collar.add(const Offset(82, 92));
     d.rrect(const Rect.fromLTRB(26, 92, 74, 133), 10, _C.elfGreen);
-    d.path(collar, _C.red);
   }
 
 
@@ -580,6 +585,13 @@ class _CharacterPainter extends CustomPainter {
       d.pathRaw(hat, _C.elfGreen);
       d.rrect(const Rect.fromLTRB(17, 40, 83, 48), 4, _C.red);
       d.circle(const Offset(90, 7), 4.5, _C.gold);
+      // In front, so it sits over the chin of a revealed face.
+      final collar = <Offset>[const Offset(18, 92)];
+      for (var i = 0; i <= 8; i++) {
+        collar.add(Offset(18 + i * 8, i.isEven ? 104 : 90));
+      }
+      collar.add(const Offset(82, 92));
+      d.path(collar, _C.red);
     }
   }
 
