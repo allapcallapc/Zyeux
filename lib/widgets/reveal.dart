@@ -51,7 +51,10 @@ class _RevealingCharacterState extends State<RevealingCharacter> with SingleTick
   @override
   Widget build(BuildContext context) {
     final faceId = widget.facePhotoId;
-    final face = faceId == null ? null : NetworkImage(BackendConfig.photoUrl(faceId));
+    // A plain <img> on the web, like EyePhoto (see its comment).
+    final face = faceId == null
+        ? null
+        : NetworkImage(BackendConfig.photoUrl(faceId), webHtmlElementStrategy: WebHtmlElementStrategy.prefer);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {

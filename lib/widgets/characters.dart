@@ -239,7 +239,6 @@ class _FaceLayer extends StatelessWidget {
           image: image,
           fit: BoxFit.cover,
           alignment: Alignment(eyes.dx * 2 - 1, eyes.dy * 2 - 1),
-          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         ),
       );
     }
@@ -266,7 +265,6 @@ class _FaceLayer extends StatelessWidget {
           width: shownW,
           height: shownH,
           fit: BoxFit.fill,
-          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
         ),
       ),
     );
