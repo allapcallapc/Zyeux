@@ -42,7 +42,6 @@ class AnswerTile extends StatelessWidget {
                     style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                 ),
-                if (state == AnswerTileState.correct) const Icon(Icons.check_circle, color: Colors.white, size: 32),
                 ?trailing,
               ],
             ),
