@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:http/http.dart' as http;
 
@@ -141,6 +141,9 @@ class QuestionInput {
     this.eyeShape = 'pill',
     this.eyeSpacing = 0.5,
     this.faceAspect,
+    this.cutoutAspect,
+    this.noseAt,
+    this.lipAt,
     this.character,
   });
 
@@ -153,12 +156,34 @@ class QuestionInput {
 
   /// The face photo's width / height, so the reveal can place the face.
   final double? faceAspect;
+
+  /// The cut-out face's proportions and where its nose and lip are in it.
+  final double? cutoutAspect;
+  final Offset? noseAt;
+  final Offset? lipAt;
   final String? character;
 
-  Map<String, Object?> toJson() => {
-        'answer': answer,
-        'choices': choices,
-        'eyeRect': eyeRectToJson(eyeRect, eyeAngle, eyeShape, eyeSpacing, faceAspect),
-        'character': character,
-      };
+  Map<String, Object?> toJson() {
+    final r = eyeRect;
+    return {
+      'answer': answer,
+      'choices': choices,
+      'eyeRect': r == null
+          ? null
+          : {
+              'x': r.left,
+              'y': r.top,
+              'w': r.width,
+              'h': r.height,
+              'angle': eyeAngle,
+              'shape': eyeShape,
+              'spacing': eyeSpacing,
+              'faceAspect': ?faceAspect,
+              'cutoutAspect': ?cutoutAspect,
+              if (noseAt != null) 'nose': pointToJson(noseAt!),
+              if (lipAt != null) 'lip': pointToJson(lipAt!),
+            },
+      'character': character,
+    };
+  }
 }

@@ -1,4 +1,4 @@
-import 'dart:ui' show Rect;
+import 'dart:ui' show Offset, Rect;
 
 /// A question as the admin defines it: a face photo, where the eyes are in
 /// it, the Christmas character they peek through, the right name and the
@@ -16,6 +16,9 @@ class Question {
     this.eyeShape,
     this.eyeSpacing = 0.5,
     this.faceAspect,
+    this.cutoutAspect,
+    this.noseAt,
+    this.lipAt,
     this.character,
   });
 
@@ -56,6 +59,14 @@ class Question {
   /// saved before it was recorded - the admin screen fills it in.
   final double? faceAspect;
 
+  /// The cut-out face's width / height, and where its nose tip and upper
+  /// lip are in it (fractions of its size): the reveal puts Rudolph's nose,
+  /// Santa's moustache... there. Null on older questions until the admin
+  /// screen remakes their cut-out.
+  final double? cutoutAspect;
+  final Offset? noseAt;
+  final Offset? lipAt;
+
   /// A ChristmasCharacter name; null = a random one each game.
   final String? character;
 
@@ -83,21 +94,19 @@ class Question {
       eyeShape: rect?['shape'] as String?,
       eyeSpacing: (rect?['spacing'] as num?)?.toDouble() ?? 0.5,
       faceAspect: (rect?['faceAspect'] as num?)?.toDouble(),
+      cutoutAspect: (rect?['cutoutAspect'] as num?)?.toDouble(),
+      noseAt: pointFromJson(rect?['nose']),
+      lipAt: pointFromJson(rect?['lip']),
       character: json['character'] as String?,
     );
   }
 }
 
-Map<String, Object>? eyeRectToJson(Rect? r, double angle, String shape, double spacing, double? faceAspect) =>
-    r == null
-    ? null
-    : {
-        if (faceAspect != null) 'faceAspect': faceAspect,
-        'x': r.left,
-        'y': r.top,
-        'w': r.width,
-        'h': r.height,
-        'angle': angle,
-        'shape': shape,
-        'spacing': spacing,
-      };
+/// A point saved as [x, y].
+Offset? pointFromJson(Object? json) {
+  if (json is! List || json.length != 2) return null;
+  final x = json[0], y = json[1];
+  return x is num && y is num ? Offset(x.toDouble(), y.toDouble()) : null;
+}
+
+List<double> pointToJson(Offset p) => [p.dx, p.dy];

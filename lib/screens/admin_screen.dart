@@ -181,6 +181,9 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
             eyeShape: q.eyeShape ?? 'pill',
             eyeSpacing: q.eyeSpacing,
             faceAspect: image.width / image.height,
+            cutoutAspect: q.cutoutAspect,
+            noseAt: q.noseAt,
+            lipAt: q.lipAt,
             character: q.character,
           ),
         );
@@ -190,16 +193,33 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
         // Try again next time the list loads.
       }
     }
-    // Questions from before the reveal used a cut-out face: make one.
+    // Questions without a cut-out face, or whose cut-out predates the
+    // nose/lip positions: (re)make it and save where its nose and lip are.
     for (final q in questions) {
       final faceId = q.facePhotoId;
       final rect = q.eyeRect;
-      if (faceId == null || rect == null || q.cutoutPhotoId != null) continue;
+      if (faceId == null || rect == null || (q.cutoutPhotoId != null && q.noseAt != null)) continue;
       try {
         final face = await prepareFacePhoto(await _api.downloadPhoto(faceId));
-        final outline = await detectFaceOutline(face.bytes) ??
-            fallbackOutline(rect, q.eyeAngle, face.width / face.height);
-        await _api.uploadCutout(q.id, await cutOutFace(face, outline));
+        final marks = await detectFace(face.bytes) ?? fallbackLandmarks(rect, q.eyeAngle, face.width / face.height);
+        final cutout = await cutOutFace(face, marks);
+        await _api.updateQuestion(
+          q.id,
+          QuestionInput(
+            answer: q.answer,
+            choices: q.choices,
+            eyeRect: rect,
+            eyeAngle: q.eyeAngle,
+            eyeShape: q.eyeShape ?? 'pill',
+            eyeSpacing: q.eyeSpacing,
+            faceAspect: face.width / face.height,
+            cutoutAspect: cutout.aspect,
+            noseAt: cutout.nose,
+            lipAt: cutout.lip,
+            character: q.character,
+          ),
+        );
+        await _api.uploadCutout(q.id, cutout.bytes);
         changed = true;
       } catch (_) {
         // Try again next time the list loads.

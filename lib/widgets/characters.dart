@@ -100,7 +100,14 @@ const double _windowH = _windowW / kEyeAspect;
 /// Where the eyes were cut from the face photo - lets the reveal grow the
 /// whole face out of the eye window, eyes staying in place.
 class FaceBox {
-  const FaceBox({required this.eyeRect, this.angle = 0, this.aspect});
+  const FaceBox({
+    required this.eyeRect,
+    this.angle = 0,
+    this.aspect,
+    this.cutoutAspect,
+    this.nose,
+    this.lip,
+  });
 
   /// Fractions of the face photo's size.
   final Rect eyeRect;
@@ -112,12 +119,28 @@ class FaceBox {
   /// was recorded: the face is then just centered on the eyes.
   final double? aspect;
 
+  /// The cut-out face's width / height, and its nose tip and upper lip
+  /// (fractions of the cut-out): where Rudolph's nose, Santa's moustache...
+  /// go at the reveal. Null on questions from before they were recorded.
+  final double? cutoutAspect;
+  final Offset? nose;
+  final Offset? lip;
+
   static FaceBox? fromJson(Object? json) {
     if (json is! Map) return null;
     double? n(Object? v) => (v as num?)?.toDouble();
     final x = n(json['x']), y = n(json['y']), w = n(json['w']), h = n(json['h']);
     if (x == null || y == null || w == null || h == null || w <= 0 || h <= 0) return null;
-    return FaceBox(eyeRect: Rect.fromLTWH(x, y, w, h), angle: n(json['angle']) ?? 0, aspect: n(json['faceAspect']));
+    Offset? point(Object? p) =>
+        p is List && p.length == 2 && p[0] is num && p[1] is num ? Offset(n(p[0])!, n(p[1])!) : null;
+    return FaceBox(
+      eyeRect: Rect.fromLTWH(x, y, w, h),
+      angle: n(json['angle']) ?? 0,
+      aspect: n(json['faceAspect']),
+      cutoutAspect: n(json['cutoutAspect']),
+      nose: point(json['nose']),
+      lip: point(json['lip']),
+    );
   }
 }
 
@@ -177,6 +200,24 @@ class CharacterFrame extends StatelessWidget {
         Rect px(Rect r) => Rect.fromLTRB(r.left * u, r.top * u, r.right * u, r.bottom * u);
         final window = px(_windowRect(character));
         final head = px(character.head);
+        // Where the revealed face's nose and lip land (grid units), so the
+        // nose-ish decorations can move onto them as the face appears.
+        var noseShift = Offset.zero;
+        var lipShift = Offset.zero;
+        final box = faceBox;
+        if (showCutout && box != null && box.cutoutAspect != null && box.nose != null && box.lip != null) {
+          final slot = character.faceSlot;
+          final w = math.min(slot.width, slot.height * box.cutoutAspect!);
+          final h = w / box.cutoutAspect!;
+          final faceRect = Rect.fromLTWH(slot.left + (slot.width - w) / 2, slot.top, w, h);
+          Offset at(Offset p) => Offset(faceRect.left + p.dx * w, faceRect.top + p.dy * h);
+          final nose = at(box.nose!);
+          final lip = at(box.lip!);
+          final anchors = _faceAnchors[character];
+          if (anchors?.nose != null) noseShift = (nose - anchors!.nose!) * t;
+          // The moustache goes between the nose and the lip.
+          if (anchors?.lip != null) lipShift = ((nose + lip) / 2 - anchors!.lip!) * t;
+        }
         return Stack(children: [
           Positioned.fill(child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.back))),
           if (!showCutout || t < 1)
@@ -230,7 +271,16 @@ class CharacterFrame extends StatelessWidget {
           ),
           Positioned.fill(
             child: IgnorePointer(
-              child: CustomPaint(painter: _CharacterPainter(character, shape, spacing, _Layer.accessories)),
+              child: CustomPaint(
+                painter: _CharacterPainter(
+                  character,
+                  shape,
+                  spacing,
+                  _Layer.accessories,
+                  noseShift: noseShift,
+                  lipShift: lipShift,
+                ),
+              ),
             ),
           ),
         ]);
@@ -391,8 +441,30 @@ class _HolesClipper extends CustomClipper<Path> {
 
 enum _Layer { back, head, features, accessories }
 
+/// Where each character's nose-ish decoration is drawn (grid units): at the
+/// reveal it slides onto the real face's nose tip ([nose]) or between its
+/// nose and upper lip ([lip], for a moustache).
+const Map<ChristmasCharacter, ({Offset? nose, Offset? lip})> _faceAnchors = {
+  ChristmasCharacter.snowman: (nose: Offset(50, 62.5), lip: null),
+  ChristmasCharacter.reindeer: (nose: Offset(50, 80), lip: null),
+  ChristmasCharacter.penguin: (nose: Offset(50, 63), lip: null),
+  ChristmasCharacter.santa: (nose: null, lip: Offset(50, 77)),
+};
+
 class _CharacterPainter extends CustomPainter {
-  _CharacterPainter(this.character, this.shape, this.spacing, this.layer);
+  _CharacterPainter(
+    this.character,
+    this.shape,
+    this.spacing,
+    this.layer, {
+    this.noseShift = Offset.zero,
+    this.lipShift = Offset.zero,
+  });
+
+  /// How far (grid units) the nose-ish decorations move to land on the
+  /// revealed face (see _faceAnchors).
+  final Offset noseShift;
+  final Offset lipShift;
 
   final ChristmasCharacter character;
   final EyeShape shape;
@@ -468,12 +540,15 @@ class _CharacterPainter extends CustomPainter {
       _frame(d, _C.coal);
       d.circle(const Offset(33, 60), 3.5, _C.cheek);
       d.circle(const Offset(67, 60), 3.5, _C.cheek);
-      d.path([const Offset(50, 59), const Offset(67, 62.5), const Offset(50, 66)], _C.carrot);
       for (final p in const [Offset(40, 66), Offset(45, 68.5), Offset(50, 69.5), Offset(55, 68.5), Offset(60, 66)]) {
         d.circle(p, 1.3, _C.coal);
       }
     }
     if (_a) {
+      // The carrot nose: on the real nose at the reveal.
+      d.shifted(noseShift, () {
+        d.path([const Offset(50, 59), const Offset(67, 62.5), const Offset(50, 66)], _C.carrot);
+      });
       d.rrect(const Rect.fromLTRB(33, 0, 67, 18), 1.5, _C.hat);
       d.rrect(const Rect.fromLTRB(33, 12, 67, 17), 0, _C.red);
       d.rrect(const Rect.fromLTRB(24, 17, 76, 22), 2, _C.hat);
@@ -551,8 +626,10 @@ class _CharacterPainter extends CustomPainter {
     }
     if (_a) {
       // Rudolph's nose stays on: that's the whole point of being a reindeer.
-      d.circle(const Offset(50, 80), 7.5, _C.rudolph);
-      d.circle(const Offset(47.5, 77.5), 2, Colors.white70);
+      d.shifted(noseShift, () {
+        d.circle(const Offset(50, 80), 7.5, _C.rudolph);
+        d.circle(const Offset(47.5, 77.5), 2, Colors.white70);
+      });
       d.rrect(const Rect.fromLTRB(29, 102, 71, 109), 3, _C.holly);
       d.circle(const Offset(50, 113), 5, _C.gold);
       d.line(const Offset(46, 114), const Offset(54, 114), _C.goldDark, 1);
@@ -640,8 +717,10 @@ class _CharacterPainter extends CustomPainter {
       d.rrect(const Rect.fromLTRB(17, 36, 83, 45), 4.5, _C.snow);
       d.circle(const Offset(90, 28), 6, _C.snow);
       // The moustache stays on: everyone gets to be Santa.
-      d.oval(Rect.fromCenter(center: const Offset(42, 77), width: 18, height: 8), _C.snow);
-      d.oval(Rect.fromCenter(center: const Offset(58, 77), width: 18, height: 8), _C.snow);
+      d.shifted(lipShift, () {
+        d.oval(Rect.fromCenter(center: const Offset(42, 77), width: 18, height: 8), _C.snow);
+        d.oval(Rect.fromCenter(center: const Offset(58, 77), width: 18, height: 8), _C.snow);
+      });
     }
   }
 
@@ -673,7 +752,9 @@ class _CharacterPainter extends CustomPainter {
       d.pathRaw(beanie, _C.red);
       d.rrect(const Rect.fromLTRB(26, 22, 74, 28), 3, _C.snow);
       d.circle(const Offset(50, 10), 5, _C.snow);
-      d.path([const Offset(44, 61), const Offset(56, 61), const Offset(50, 69)], _C.carrot);
+      d.shifted(noseShift, () {
+        d.path([const Offset(44, 61), const Offset(56, 61), const Offset(50, 69)], _C.carrot);
+      });
       d.rrect(const Rect.fromLTRB(25, 71, 75, 78), 3, _C.red);
       d.rrect(const Rect.fromLTRB(60, 74, 67, 92), 2, _C.red);
       d.line(const Offset(60.5, 86), const Offset(66.5, 86), _C.snow, 1.2);
@@ -746,7 +827,12 @@ class _CharacterPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CharacterPainter old) =>
-      old.character != character || old.shape != shape || old.spacing != spacing || old.layer != layer;
+      old.character != character ||
+      old.shape != shape ||
+      old.spacing != spacing ||
+      old.layer != layer ||
+      old.noseShift != noseShift ||
+      old.lipShift != lipShift;
 }
 
 /// Draws in grid units (scaled by [u]).
@@ -771,6 +857,15 @@ class _Draw {
           ..strokeWidth = 0.8 * u,
       );
     }
+  }
+
+  /// Runs [draw] moved by [delta] (grid units).
+  void shifted(Offset delta, void Function() draw) {
+    if (delta == Offset.zero) return draw();
+    canvas.save();
+    canvas.translate(delta.dx * u, delta.dy * u);
+    draw();
+    canvas.restore();
   }
 
   void circleStroke(Offset c, double r, Color color, double width) => canvas.drawCircle(

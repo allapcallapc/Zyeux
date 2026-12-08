@@ -6,9 +6,10 @@
 //
 // window.zyeuxFaceOutline(bytes) -> Promise<number[] | null>
 //   bytes: the photo (Uint8Array, JPEG/PNG)
-//   result: the face outline as [x0, y0, x1, y1, ...] in fractions of the
-//   photo's width/height (forehead -> right cheek -> chin -> left cheek),
-//   or null when no face is found (a dog, a back of a head...).
+//   result: [x0, y0, x1, y1, ...] in fractions of the photo's width/height:
+//   the face outline (36 points: forehead -> right cheek -> chin -> left
+//   cheek), then the tip of the nose, then the top of the upper lip. Null
+//   when no face is found (a dog, a back of a head...).
 (function () {
   const VERSION = '1.3.0';
   const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -46,7 +47,8 @@
       const result = detector.detect(bitmap);
       const points = result && result.faceLandmarks && result.faceLandmarks[0];
       if (!points) return null;
-      return OVAL.flatMap((i) => [points[i].x, points[i].y]);
+      // 1 = tip of the nose, 0 = top of the upper lip.
+      return [...OVAL, 1, 0].flatMap((i) => [points[i].x, points[i].y]);
     } finally {
       bitmap.close();
     }

@@ -34,6 +34,12 @@ export interface EyeRect {
   /** The face photo's width / height, so the reveal can place the face
    * around the eyes. Missing on questions saved before it existed. */
   faceAspect?: number;
+  /** The cut-out face's width / height. */
+  cutoutAspect?: number;
+  /** Nose tip and top of the upper lip in the cut-out, [x, y] fractions:
+   * where the reveal puts Rudolph's nose, Santa's moustache... */
+  nose?: [number, number];
+  lip?: [number, number];
 }
 
 /** A question as returned by the API. */

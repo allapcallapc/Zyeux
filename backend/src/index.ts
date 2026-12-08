@@ -256,6 +256,20 @@ function parseEyeRect(raw: unknown): EyeRect | null {
   if (typeof faceAspect === "number" && Number.isFinite(faceAspect) && faceAspect > 0.1 && faceAspect < 10) {
     rect.faceAspect = faceAspect;
   }
+  const cutoutAspect = (value as Record<string, unknown>).cutoutAspect;
+  if (typeof cutoutAspect === "number" && Number.isFinite(cutoutAspect) && cutoutAspect > 0.1 && cutoutAspect < 10) {
+    rect.cutoutAspect = cutoutAspect;
+  }
+  for (const key of ["nose", "lip"] as const) {
+    const p = (value as Record<string, unknown>)[key];
+    if (
+      Array.isArray(p) &&
+      p.length === 2 &&
+      p.every((n) => typeof n === "number" && Number.isFinite(n) && n >= -1 && n <= 2)
+    ) {
+      rect[key] = [p[0], p[1]];
+    }
+  }
   const spacing = (value as Record<string, unknown>).spacing;
   if (typeof spacing === "number" && Number.isFinite(spacing) && spacing >= 0.2 && spacing <= 0.9) {
     rect.spacing = spacing;
