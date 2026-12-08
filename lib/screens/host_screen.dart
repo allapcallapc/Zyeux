@@ -184,13 +184,13 @@ class _JoinCorner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        QrImageView(data: _joinUrl(code), size: 120, padding: EdgeInsets.zero),
-        const SizedBox(height: 4),
-        Text('Code $code',
-            style: const TextStyle(color: AppColors.night, fontSize: 18, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        QrImageView(data: _joinUrl(code), size: 72, padding: EdgeInsets.zero),
+        const SizedBox(height: 2),
+        Text(code,
+            style: const TextStyle(color: AppColors.night, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 2)),
       ]),
     );
   }
