@@ -10,8 +10,7 @@ const double kGarlandHeight = 24;
 
 /// The app's backdrop, behind every screen: a winter night with a garland
 /// of blinking Christmas lights along the top and a forest of snowy white
-/// trees at the bottom. On big screens (the TV) snow falls too; phones
-/// keep a calm, still sky.
+/// trees at the bottom, with snow falling (lighter on phones).
 class ChristmasBackground extends StatefulWidget {
   const ChristmasBackground({super.key, required this.child});
 
@@ -33,12 +32,10 @@ class _ChristmasBackgroundState extends State<ChristmasBackground> with SingleTi
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final snow = size.shortestSide >= 600;
     return Stack(children: [
       Positioned.fill(
         child: RepaintBoundary(
-          child: CustomPaint(painter: _NightPainter(_clock, snow: snow)),
+          child: CustomPaint(painter: _NightPainter(_clock)),
         ),
       ),
       Padding(padding: const EdgeInsets.only(top: kGarlandHeight), child: widget.child),
@@ -47,10 +44,9 @@ class _ChristmasBackgroundState extends State<ChristmasBackground> with SingleTi
 }
 
 class _NightPainter extends CustomPainter {
-  _NightPainter(this.clock, {required this.snow}) : super(repaint: clock);
+  _NightPainter(this.clock) : super(repaint: clock);
 
   final Animation<double> clock;
-  final bool snow;
 
   static const _bulbColors = [
     Color(0xFFFF5252),
@@ -66,7 +62,7 @@ class _NightPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = AppColors.night);
-    if (snow) _paintSnow(canvas, size);
+    _paintSnow(canvas, size);
     _paintForest(canvas, size);
     _paintGarland(canvas, size);
   }
@@ -155,7 +151,8 @@ class _NightPainter extends CustomPainter {
 
   /// Slow flakes, each with its own size, speed and drift.
   void _paintSnow(Canvas canvas, Size size) {
-    final count = (size.width / 22).clamp(30, 90).toInt();
+    // About one flake per 22 px of width: ~18 on a phone, ~90 on a TV.
+    final count = (size.width / 22).clamp(15, 90).toInt();
     final flake = Paint();
     for (var i = 0; i < count; i++) {
       final speed = 14 + 22 * _noise(i * 13 + 3); // pixels per second
@@ -175,5 +172,5 @@ class _NightPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_NightPainter old) => old.snow != snow;
+  bool shouldRepaint(_NightPainter old) => false;
 }
