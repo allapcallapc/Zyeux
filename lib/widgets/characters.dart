@@ -11,7 +11,7 @@ enum ChristmasCharacter {
   elf('Lutin', 58, Rect.fromLTWH(23, 35, 54, 54), (left: 26, top: 39, width: 48, height: 59)),
   santa('Père Noël', 54, Rect.fromLTWH(22, 30, 56, 58), (left: 24, top: 35, width: 52, height: 69)),
   penguin('Pingouin', 46, Rect.fromLTWH(20, 22, 60, 54), (left: 26, top: 21, width: 48, height: 61)),
-  turkey('Dinde rôtie', 68, Rect.fromLTWH(20, 44, 60, 52), (left: 26, top: 44, width: 48, height: 58));
+  turkey('Dinde rôtie', 50, Rect.fromLTWH(20, 26, 60, 56), (left: 24, top: 23, width: 52, height: 62));
 
   const ChristmasCharacter(this.label, this.eyeCenterY, this.head, this.faceSlot);
 
@@ -682,57 +682,65 @@ class _CharacterPainter extends CustomPainter {
 
 
   // Turkey
-  // Roast turkey: the Christmas meal on its platter. The eyes peek out of
-  // the roast; at the reveal the face sits on it, between the drumsticks.
+  // Roast turkey standing up, like a cut-out on a classroom wall, dressed
+  // for Christmas: golden body, wings, drumstick legs, round glasses, a
+  // Santa hat and holly. The eyes peek through the glasses; at the reveal
+  // the face sits under the hat.
   void _turkeyBack(_Draw d) {
     if (_h) return; // The roast stays: it's the costume.
-    // Platter and garnish.
-    d.oval(Rect.fromCenter(center: const Offset(50, 114), width: 98, height: 32), _C.platterRim);
-    d.oval(Rect.fromCenter(center: const Offset(50, 113), width: 88, height: 25), _C.platter);
-    for (final p in const [Offset(10, 106), Offset(22, 116), Offset(78, 116), Offset(90, 106), Offset(50, 121)]) {
-      d.rotatedOval(p, 16, 8, (p.dx - 50) / 120, _C.lettuce);
+    // Drumstick legs with their bones.
+    for (final side in const [-1.0, 1.0]) {
+      final hip = Offset(50 + side * 13, 98);
+      final knee = Offset(50 + side * 17, 118);
+      d.line(hip, knee, _C.roastDark, 13);
+      d.line(knee, Offset(50 + side * 19, 127), _C.bone, 3.5);
+      d.circle(Offset(50 + side * 17, 129), 2.6, _C.bone);
+      d.circle(Offset(50 + side * 21, 128), 2.6, _C.bone);
     }
-    for (final p in const [
-      Offset(16, 110),
-      Offset(19, 113),
-      Offset(84, 110),
-      Offset(81, 113),
-      Offset(30, 120),
-      Offset(70, 120),
-      Offset(46, 123),
-      Offset(54, 123),
-    ]) {
-      d.circle(p, 2.2, _C.cranberry);
-    }
-    // Drumsticks, behind the roast.
-    d.line(const Offset(30, 58), const Offset(20, 30), _C.roastDark, 15);
-    d.line(const Offset(70, 58), const Offset(80, 30), _C.roastDark, 15);
-    d.line(const Offset(20, 30), const Offset(16, 20), _C.bone, 4);
-    d.line(const Offset(80, 30), const Offset(84, 20), _C.bone, 4);
-    // The roast, golden and glazed.
-    d.oval(Rect.fromCenter(center: const Offset(50, 76), width: 80, height: 60), _C.roastDark);
-    d.oval(Rect.fromCenter(center: const Offset(50, 73), width: 74, height: 52), _C.roast);
-    d.rotatedOval(const Offset(36, 60), 18, 7, -0.5, _C.roastShine);
-    d.rotatedOval(const Offset(66, 62), 10, 4, 0.5, _C.roastShine);
+    // Wings.
+    d.rotatedOval(const Offset(17, 74), 20, 38, 0.35, _C.roastDark);
+    d.rotatedOval(const Offset(83, 74), 20, 38, -0.35, _C.roastDark);
+    // The body: a big golden roast, shiny.
+    d.oval(Rect.fromCenter(center: const Offset(50, 70), width: 70, height: 84), _C.roastDark);
+    d.oval(Rect.fromCenter(center: const Offset(50, 68), width: 64, height: 78), _C.roast);
+    d.rotatedOval(const Offset(34, 46), 14, 6, -0.7, _C.roastShine);
+    d.rotatedOval(const Offset(62, 92), 16, 6, 0.3, _C.roastShine);
   }
 
   void _turkeyFront(_Draw d) {
-    if (_f) _frame(d, _C.roastDark);
-    if (_a) {
-      // Paper frills on the drumstick bones.
-      for (final c in const [Offset(15, 17), Offset(85, 17)]) {
-        d.circle(c, 5, _C.snow, stroke: _C.snowShade);
-        for (var i = 0; i < 8; i++) {
-          final a = i * math.pi / 4;
-          d.line(c, c + Offset(math.cos(a), math.sin(a)) * 6.5, _C.snow, 1.6);
+    if (_f) {
+      // Round glasses around the eye holes (or a frame round the window).
+      if (shape == EyeShape.circles) {
+        final window = _windowRect(character);
+        final c = eyeCircles(Size(window.width, window.height), spacing);
+        final o = window.topLeft;
+        for (final e in [c.left, c.right]) {
+          d.circleStroke(o + e, c.radius + 1.2, _C.glasses, 2.4);
         }
+        d.line(o + c.left + Offset(c.radius + 1.2, 0), o + c.right - Offset(c.radius + 1.2, 0), _C.glasses, 2);
+      } else {
+        _frame(d, _C.glasses);
       }
-      // A sprig of holly on top of the roast.
-      d.oval(const Rect.fromLTWH(44, 44, 7, 4), _C.holly);
-      d.oval(const Rect.fromLTWH(50, 43, 7, 4), _C.holly);
-      d.circle(const Offset(50.5, 46), 1.8, _C.berry);
+    }
+    if (_a) {
+      // A Santa hat, flopping to the side, with its pompom.
+      final hat = Path()
+        ..moveTo(24, 22)
+        ..quadraticBezierTo(42, -6, 70, 4)
+        ..quadraticBezierTo(86, 10, 88, 24)
+        ..lineTo(76, 22)
+        ..close();
+      d.pathRaw(hat, _C.red);
+      d.rrect(const Rect.fromLTRB(20, 18, 80, 27), 4.5, _C.snow);
+      d.circle(const Offset(88, 25), 5.5, _C.snow);
+      // A holly sprig on the chest.
+      d.rotatedOval(const Offset(45, 100), 9, 4.5, -0.4, _C.holly);
+      d.rotatedOval(const Offset(55, 100), 9, 4.5, 0.4, _C.holly);
+      d.circle(const Offset(48.5, 102), 2, _C.berry);
+      d.circle(const Offset(51.5, 102), 2, _C.berry);
     }
   }
+
 
 
 
@@ -764,6 +772,15 @@ class _Draw {
       );
     }
   }
+
+  void circleStroke(Offset c, double r, Color color, double width) => canvas.drawCircle(
+        _p(c),
+        r * u,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * u,
+      );
 
   void oval(Rect r, Color color) => canvas.drawOval(_r(r), Paint()..color = color);
 
@@ -867,12 +884,9 @@ class _C {
   static const elfGreenDark = Color(0xFF1B5E20);
   static const santaNose = Color(0xFFEF9A9A);
   static const penguin = Color(0xFF263238);
-  static const roast = Color(0xFFC9772E);
-  static const roastDark = Color(0xFF8D4A1C);
+  static const roast = Color(0xFFEE9A3A);
+  static const roastDark = Color(0xFFC46A1E);
   static const roastShine = Color(0x55FFE0B2);
+  static const glasses = Color(0xFF1A1A1A);
   static const bone = Color(0xFFF3E5C8);
-  static const platter = Color(0xFFF5F5F5);
-  static const platterRim = Color(0xFFB0BEC5);
-  static const lettuce = Color(0xFF7CB342);
-  static const cranberry = Color(0xFFC62828);
 }
