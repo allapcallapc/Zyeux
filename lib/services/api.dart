@@ -81,7 +81,10 @@ class Api {
 
   /// Times out instead of hanging forever on a bad phone connection, so the
   /// editor's Save always comes back with an answer.
-  Future<Question> _uploadPhoto(String path, Uint8List bytes) async {
+  Future<Question> _uploadPhoto(String path, Uint8List bytes) async =>
+      Question.fromJson(await _put(path, bytes));
+
+  Future<dynamic> _put(String path, Uint8List bytes) async {
     final http.Response response;
     try {
       response = await _client
@@ -90,7 +93,37 @@ class Api {
     } on TimeoutException {
       throw ApiException("L'envoi de la photo a pris trop de temps. Réessaie.", 'timeout');
     }
-    return Question.fromJson(_decode(response));
+    return _decode(response);
+  }
+
+  // --- a question's photo history --------------------------------------
+
+  Future<List<PhotoVersion>> photoVersions(int questionId) async {
+    final body = _decode(await _client.get(_uri('/questions/$questionId/photos'), headers: _headers));
+    return (body as List).map((v) => PhotoVersion.fromJson(v as Map<String, dynamic>)).toList();
+  }
+
+  /// A new, empty photo in the history (not in use until [usePhotoVersion]).
+  Future<PhotoVersion> addPhotoVersion(int questionId, EyeBoxInput eyeBox) async => PhotoVersion.fromJson(_decode(
+      await _client.post(_uri('/questions/$questionId/photos'),
+          headers: _headers, body: jsonEncode({'eyeRect': eyeBox.toJson()}))));
+
+  Future<PhotoVersion> updatePhotoVersion(int questionId, int versionId, EyeBoxInput eyeBox) async =>
+      PhotoVersion.fromJson(_decode(await _client.patch(_uri('/questions/$questionId/photos/$versionId'),
+          headers: _headers, body: jsonEncode({'eyeRect': eyeBox.toJson()}))));
+
+  /// [which]: 'face', 'eyes' or 'cutout' (see [uploadFace]...).
+  Future<PhotoVersion> uploadVersionImage(int questionId, int versionId, String which, Uint8List bytes) async =>
+      PhotoVersion.fromJson(await _put('/questions/$questionId/photos/$versionId/$which', bytes));
+
+  /// Makes this photo the one played.
+  Future<Question> usePhotoVersion(int questionId, int versionId) async => Question.fromJson(
+      _decode(await _client.post(_uri('/questions/$questionId/photos/$versionId/use'), headers: _headers)));
+
+  /// Removes an old photo from the history (never the one in use).
+  Future<bool> deletePhotoVersion(int questionId, int versionId) async {
+    _decode(await _client.delete(_uri('/questions/$questionId/photos/$versionId'), headers: _headers));
+    return true;
   }
 
   /// A photo's bytes (e.g. a face photo, to adjust its eye crop).
@@ -131,7 +164,9 @@ class Api {
   }
 }
 
-/// What the question editor sends for a question.
+/// What the question editor sends for a question. Without [eyeRect] the
+/// eye box is left as it is (the editor saves it with each photo of the
+/// history instead).
 class QuestionInput {
   const QuestionInput({
     required this.answer,
@@ -153,6 +188,48 @@ class QuestionInput {
   final double eyeAngle;
   final String eyeShape;
   final double eyeSpacing;
+  final double? faceAspect;
+  final double? cutoutAspect;
+  final Offset? noseAt;
+  final Offset? lipAt;
+  final String? character;
+
+  Map<String, Object?> toJson() => {
+        'answer': answer,
+        'choices': choices,
+        if (eyeRect != null)
+          'eyeRect': EyeBoxInput(
+            rect: eyeRect!,
+            angle: eyeAngle,
+            shape: eyeShape,
+            spacing: eyeSpacing,
+            faceAspect: faceAspect,
+            cutoutAspect: cutoutAspect,
+            noseAt: noseAt,
+            lipAt: lipAt,
+          ).toJson(),
+        'character': character,
+      };
+}
+
+/// Where the eyes are in a face photo, and what the reveal needs to know
+/// about its cut-out face.
+class EyeBoxInput {
+  const EyeBoxInput({
+    required this.rect,
+    this.angle = 0,
+    this.shape = 'pill',
+    this.spacing = 0.5,
+    this.faceAspect,
+    this.cutoutAspect,
+    this.noseAt,
+    this.lipAt,
+  });
+
+  final Rect rect;
+  final double angle;
+  final String shape;
+  final double spacing;
 
   /// The face photo's width / height, so the reveal can place the face.
   final double? faceAspect;
@@ -161,29 +238,18 @@ class QuestionInput {
   final double? cutoutAspect;
   final Offset? noseAt;
   final Offset? lipAt;
-  final String? character;
 
-  Map<String, Object?> toJson() {
-    final r = eyeRect;
-    return {
-      'answer': answer,
-      'choices': choices,
-      'eyeRect': r == null
-          ? null
-          : {
-              'x': r.left,
-              'y': r.top,
-              'w': r.width,
-              'h': r.height,
-              'angle': eyeAngle,
-              'shape': eyeShape,
-              'spacing': eyeSpacing,
-              'faceAspect': ?faceAspect,
-              'cutoutAspect': ?cutoutAspect,
-              if (noseAt != null) 'nose': pointToJson(noseAt!),
-              if (lipAt != null) 'lip': pointToJson(lipAt!),
-            },
-      'character': character,
-    };
-  }
+  Map<String, Object?> toJson() => {
+        'x': rect.left,
+        'y': rect.top,
+        'w': rect.width,
+        'h': rect.height,
+        'angle': angle,
+        'shape': shape,
+        'spacing': spacing,
+        'faceAspect': ?faceAspect,
+        'cutoutAspect': ?cutoutAspect,
+        if (noseAt != null) 'nose': pointToJson(noseAt!),
+        if (lipAt != null) 'lip': pointToJson(lipAt!),
+      };
 }

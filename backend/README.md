@@ -19,7 +19,8 @@ Public (players' phones, no passphrase):
 Admin (`Authorization: Bearer <API_PASSPHRASE>`):
 
 - `GET /health`
-- `GET/POST /questions` `{answer, choices?, eyeRect?, character?}`, `PATCH/DELETE /questions/:id`, `PUT /questions/:id/face` and `/eyes` (image body)
+- `GET/POST /questions` `{answer, choices?, eyeRect?, character?}`, `PATCH/DELETE /questions/:id` (no `eyeRect` = keep it), `PUT /questions/:id/face`, `/eyes` and `/cutout` (image body, into the photo in use)
+- A question's photo history (to compare photos; only one is played): `GET/POST /questions/:id/photos` `{eyeRect?}`, `PATCH/DELETE /questions/:id/photos/:versionId` (never the one in use), `PUT /questions/:id/photos/:versionId/face|eyes|cutout`, `POST /questions/:id/photos/:versionId/use`
 - `POST /games` `{questionSeconds?, questionCount?}` -> `{code, hostKey, questionCount}`
 
 ## WebSocket protocol
