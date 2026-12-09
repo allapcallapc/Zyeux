@@ -170,20 +170,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
       case Phase.leaderboard:
         return _message('${_ordinal(view.rank)} place', '${view.score} points');
       case Phase.podium:
-        return _message(view.rank <= 3 ? '🏆 ${_ordinal(view.rank)} place!' : 'Fin de la partie',
-            '${view.score} points · Joyeux Noël! 🎄');
+        return _message(
+          view.rank <= 3 ? '🏆 ${_ordinal(view.rank)} place!' : 'Fin de la partie',
+          '${view.score} points · Joyeux Noël! 🎄',
+          // Ready for the next game: back to the screen to enter its code.
+          action: FilledButton.icon(
+            onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/join', (_) => false),
+            icon: const Icon(Icons.replay),
+            label: const Text('Rejoindre une autre partie'),
+          ),
+        );
       default:
         return const SizedBox.shrink();
     }
   }
 
-  Widget _message(String title, String subtitle) => Center(
+  Widget _message(String title, String subtitle, {Widget? action}) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineLarge),
             const SizedBox(height: 12),
             Text(subtitle, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+            if (action != null) ...[const SizedBox(height: 32), action],
           ],
         ),
       );

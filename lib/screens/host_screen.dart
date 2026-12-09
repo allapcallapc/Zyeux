@@ -94,8 +94,15 @@ class _HostScreenState extends State<HostScreen> {
                         ]),
                 ),
               ),
-              floatingActionButton: view == null || view.phase == Phase.podium
+              floatingActionButton: view == null
                   ? null
+                  : view.phase == Phase.podium
+                  // The game is over: back to the questions, to start another.
+                  ? FloatingActionButton.extended(
+                      onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/admin', (_) => false),
+                      icon: const Icon(Icons.arrow_back),
+                      label: const Text('Retour aux questions'),
+                    )
                   : FloatingActionButton.extended(
                       onPressed: _next,
                       icon: const Icon(Icons.arrow_forward),
