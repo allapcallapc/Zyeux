@@ -36,13 +36,24 @@ class AnswerTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
+                // The right answer at the reveal: a white badge with a check
+                // in the tile's color, before the name (away from the count).
+                if (state == AnswerTileState.correct) ...[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: Icon(Icons.check_rounded, color: color, size: 28, weight: 700),
+                  ),
+                  const SizedBox(width: 14),
+                ],
                 Expanded(
                   child: Text(
                     label,
                     style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                 ),
-                ?trailing,
+                if (trailing != null) ...[const SizedBox(width: 16), trailing!],
               ],
             ),
           ),
