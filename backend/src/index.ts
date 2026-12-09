@@ -125,11 +125,35 @@ admin.delete("/quizzes/:id", async (c) => {
   )
     .bind(id)
     .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
-  const keys = [...new Set(results.flatMap((r) => [r.photo_key, r.face_key, r.cutout_key]))].filter(
-    (k): k is string => !!k,
-  );
-  if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
+  // A duplicated quiz shares its photos: only delete what nothing uses.
+  c.executionCtx.waitUntil(deleteUnused(c.env, results.flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])));
   return c.body(null, 204);
+});
+
+// Body: {name?}. A copy of the quiz with all its questions (to try changes
+// on a test quiz, or start next year's from this one). The copies share
+// the original's photos (R2 objects are only deleted once unused).
+admin.post("/quizzes/:id/duplicate", async (c) => {
+  const id = Number(c.req.param("id"));
+  const source = await c.env.DB.prepare("select id, name from quizzes where id = ?")
+    .bind(id)
+    .first<{ id: number; name: string }>();
+  if (!source) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  const name = cleanQuizName((await c.req.json().catch(() => null))?.name) || cleanQuizName(`${source.name} (copie)`);
+  const quiz = await c.env.DB.prepare("insert into quizzes (name) values (?) returning id, name")
+    .bind(name)
+    .first<{ id: number; name: string }>();
+  const copied = await c.env.DB.prepare(
+    `insert into questions
+       (answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
+        cutout_key, cutout_content_type, quiz_id)
+     select answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
+        cutout_key, cutout_content_type, ?
+     from questions where quiz_id = ? order by id`,
+  )
+    .bind(quiz!.id, id)
+    .run();
+  return c.json({ ...quiz!, questionCount: copied.meta.changes ?? 0 }, 201);
 });
 
 // --- Questions ------------------------------------------------------------
@@ -187,8 +211,7 @@ admin.delete("/questions/:id", async (c) => {
     .bind(Number(c.req.param("id")))
     .first<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
   if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
-  const keys = [...new Set([row.photo_key, row.face_key, row.cutout_key])].filter((k): k is string => !!k);
-  if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
+  c.executionCtx.waitUntil(deleteUnused(c.env, [row.photo_key, row.face_key, row.cutout_key]));
   return c.body(null, 204);
 });
 
@@ -227,13 +250,9 @@ admin.put("/questions/:id/:which{face|eyes|cutout}", async (c) => {
   )
     .bind(key, contentType, id)
     .first<QuestionRow>();
-  // Questions from before migration 0003 share one object between the face
-  // and the eyes: only delete the old one once nothing points at it.
-  const old = current[keyColumn];
-  const stillUsed = (["photo_key", "face_key", "cutout_key"] as const).some(
-    (column) => column !== keyColumn && current[column] === old,
-  );
-  if (old && !stillUsed) c.executionCtx.waitUntil(c.env.PHOTOS.delete(old));
+  // Older questions share one object between the face and the eyes, and
+  // duplicated quizzes share their photos: only delete what nothing uses.
+  c.executionCtx.waitUntil(deleteUnused(c.env, [current[keyColumn]]));
   return c.json(toQuestion(row!));
 });
 
@@ -388,6 +407,21 @@ function parseQuestionBody(
     return { error: `character must be one of ${CHARACTERS.join(", ")}.`, code: "bad_character" };
   }
   return { answer, choices, eyeRect, character: character as string | null };
+}
+
+/** Deletes R2 objects no question points at any more. */
+async function deleteUnused(env: Bindings, keys: (string | null)[]) {
+  const unused: string[] = [];
+  for (const key of new Set(keys)) {
+    if (!key) continue;
+    const used = await env.DB.prepare(
+      "select count(*) as n from questions where ?1 in (photo_key, face_key, cutout_key)",
+    )
+      .bind(key)
+      .first<{ n: number }>();
+    if (!used?.n) unused.push(key);
+  }
+  if (unused.length) await env.PHOTOS.delete(unused);
 }
 
 function cleanQuizName(raw: unknown): string {

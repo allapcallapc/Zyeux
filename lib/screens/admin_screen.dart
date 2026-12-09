@@ -346,6 +346,24 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     }
   }
 
+  Future<void> _duplicateQuiz() async {
+    final quiz = _quiz;
+    if (quiz == null) return;
+    final name = await _askName(title: 'Dupliquer « ${quiz.name} »', initial: '${quiz.name} (copie)');
+    if (name == null) return;
+    try {
+      final copy = await _api.duplicateQuiz(quiz.id, name);
+      _showQuiz(copy.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('« ${copy.name} » créé avec ${copy.questionCount} question${copy.questionCount == 1 ? '' : 's'}.'),
+        ));
+      }
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
   Future<void> _deleteQuiz() async {
     final quiz = _quiz;
     if (quiz == null) return;
@@ -399,6 +417,11 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
           value: _renameQuiz,
           child: const ListTile(
               contentPadding: EdgeInsets.zero, leading: Icon(Icons.edit_outlined), title: Text('Renommer ce quiz')),
+        ),
+        PopupMenuItem(
+          value: _duplicateQuiz,
+          child: const ListTile(
+              contentPadding: EdgeInsets.zero, leading: Icon(Icons.copy_all_outlined), title: Text('Dupliquer ce quiz')),
         ),
         if (quizzes.length > 1)
           PopupMenuItem(
