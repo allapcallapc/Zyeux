@@ -8,6 +8,7 @@ import 'screens/join_screen.dart';
 import 'screens/player_screen.dart';
 import 'services/admin_auth.dart';
 import 'theme/app_colors.dart';
+import 'widgets/christmas_background.dart';
 
 void main() {
   runApp(const ZyeuxApp());
@@ -31,6 +32,7 @@ class ZyeuxApp extends StatelessWidget {
         title: 'Zyeux',
         debugShowCheckedModeBanner: false,
         theme: AppColors.theme,
+        builder: (context, child) => ChristmasBackground(child: child!),
         onGenerateRoute: (settings) => _route(settings.name),
         // Only the screen in the URL - not Flutter's default of also
         // stacking every parent path (/play, then /play/ABCD) under it.

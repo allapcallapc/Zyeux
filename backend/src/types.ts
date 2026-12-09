@@ -17,6 +17,8 @@ export interface QuestionRow {
   cutout_content_type: string | null;
   /** The question_photos row in use (see migrations/0005_photo_history.sql). */
   photo_version_id: number | null;
+  /** The quiz it belongs to (see migrations/0006_quizzes.sql). */
+  quiz_id: number | null;
 }
 
 /** One photo in a question's history (D1 row). */
@@ -41,6 +43,13 @@ export interface PhotoVersion {
   cutoutPhotoId: string | null;
   eyeRect: EyeRect | null;
   createdAt: string;
+}
+
+/** A set of questions played together (the party's, a test one...). */
+export interface Quiz {
+  id: number;
+  name: string;
+  questionCount: number;
 }
 
 /** Where the eyes are in the face photo, in fractions of its size. */
@@ -88,6 +97,7 @@ export interface Question {
   character: string | null;
   /** The photo of the history in use (the fields above are its copy). */
   photoVersionId: number | null;
+  quizId: number | null;
 }
 
 export interface Bindings {

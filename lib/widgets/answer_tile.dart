@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-const _shapes = [Icons.change_history, Icons.diamond, Icons.circle, Icons.square];
-
 /// One of the (up to) four colored answer buttons. On the TV it's just a
 /// label; on a phone it's the button. [state] dims/marks it at the reveal.
 class AnswerTile extends StatelessWidget {
@@ -38,16 +36,24 @@ class AnswerTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                Icon(_shapes[index % _shapes.length], color: Colors.white, size: 32),
-                const SizedBox(width: 12),
+                // The right answer at the reveal: a white badge with a check
+                // in the tile's color, before the name (away from the count).
+                if (state == AnswerTileState.correct) ...[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: Icon(Icons.check_rounded, color: color, size: 28, weight: 700),
+                  ),
+                  const SizedBox(width: 14),
+                ],
                 Expanded(
                   child: Text(
                     label,
                     style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                 ),
-                if (state == AnswerTileState.correct) const Icon(Icons.check_circle, color: Colors.white, size: 32),
-                ?trailing,
+                if (trailing != null) ...[const SizedBox(width: 16), trailing!],
               ],
             ),
           ),

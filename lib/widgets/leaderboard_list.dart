@@ -22,7 +22,7 @@ class LeaderboardList extends StatelessWidget {
       children: [
         for (final (i, p) in top.indexed)
           Card(
-            color: i == 0 ? AppColors.gold : AppColors.pineLight,
+            color: i == 0 ? AppColors.gold : AppColors.nightLight,
             child: ListTile(
               leading: Text('${i + 1}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
               title: Text(p.name, style: const TextStyle(fontSize: 24)),

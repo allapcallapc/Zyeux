@@ -186,6 +186,16 @@ describe("views", () => {
     expect(JSON.stringify(hostView(state, 1, new Set()).reveal?.faceBox)).toContain("faceAspect");
   });
 
+  test("players with the same score share a place", () => {
+    const state = game();
+    for (const id of ["a", "b", "c", "d"]) addPlayer(state, id.toUpperCase(), { id, token: `t${id}` });
+    state.players.a.score = 900;
+    state.players.b.score = 700;
+    state.players.c.score = 700;
+    state.players.d.score = 100;
+    expect(["a", "b", "c", "d"].map((id) => playerView(state, id, 0).me.rank)).toEqual([1, 2, 2, 4]);
+  });
+
   test("players never see the answer before the reveal", () => {
     const state = game();
     addPlayer(state, "A", { id: "a", token: "secret-token" });

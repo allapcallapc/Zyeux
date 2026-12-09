@@ -407,7 +407,8 @@ export function playerView(state: GameState, playerId: string, now: number) {
   const player = state.players[playerId];
   const question = state.questions[state.questionIndex];
   const answer = state.answers[playerId] ?? null;
-  const rank = ranking(state).findIndex((p) => p.id === playerId) + 1;
+  // Ties share a place: 1st, 2nd, 2nd, 4th...
+  const rank = 1 + Object.values(state.players).filter((p) => p.score > player.score).length;
   return {
     role: "player" as const,
     code: state.code,

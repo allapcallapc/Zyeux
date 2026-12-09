@@ -21,9 +21,13 @@ class Question {
     this.lipAt,
     this.character,
     this.photoVersionId,
+    this.quizId,
   });
 
   final int id;
+
+  /// The quiz it belongs to.
+  final int? quizId;
   final String answer;
 
   /// The other names offered (at most 3). Empty: picked at random from the
@@ -97,6 +101,7 @@ class Question {
       lipAt: box.lip,
       character: json['character'] as String?,
       photoVersionId: json['photoVersionId'] as int?,
+      quizId: json['quizId'] as int?,
     );
   }
 }

@@ -1,34 +1,42 @@
 import 'package:flutter/material.dart';
 
-/// Christmas palette: pine green, cranberry red, gold, snow. Keep [pine] in
+/// Christmas night palette: night blue (behind ChristmasBackground's
+/// garland and snowy forest), cranberry red, gold, snow. Keep [night] in
 /// step with pubspec.yaml's flutter_launcher_icons colors and
 /// web/manifest.json.
 class AppColors {
   const AppColors._();
 
-  static const pine = Color(0xFF0F3D2E);
-  static const pineLight = Color(0xFF1B5E45);
+  static const night = Color(0xFF0B1630);
+  static const nightLight = Color(0xFF1A2A52);
   static const cranberry = Color(0xFFC62828);
   static const gold = Color(0xFFF9A825);
   static const snow = Color(0xFFFAFAF7);
 
-  /// The four answer colors, Kahoot-style - each with its own shape too
-  /// (see AnswerTile), so color-blind guests can tell them apart.
+  /// The four answer colors, Kahoot-style (see AnswerTile).
   static const answers = [
-    Color(0xFFD32F2F), // red, triangle
-    Color(0xFF1565C0), // blue, diamond
-    Color(0xFFF9A825), // gold, circle
-    Color(0xFF2E7D32), // green, square
+    Color(0xFFD32F2F), // red
+    Color(0xFF1565C0), // blue
+    Color(0xFFF9A825), // gold
+    Color(0xFF2E7D32), // green
   ];
 
   static ThemeData get theme {
     final scheme = ColorScheme.fromSeed(
-      seedColor: pine,
+      seedColor: night,
       brightness: Brightness.dark,
-    ).copyWith(primary: gold, onPrimary: pine, secondary: cranberry, surface: pineLight);
+    ).copyWith(primary: gold, onPrimary: night, secondary: cranberry, surface: nightLight);
     return ThemeData(
       colorScheme: scheme,
-      scaffoldBackgroundColor: pine,
+      // ChristmasBackground shows through every screen.
+      scaffoldBackgroundColor: Colors.transparent,
+      // Night-blue cards, a little see-through over the snowy forest.
+      cardTheme: CardThemeData(color: nightLight.withValues(alpha: 0.85)),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+      ),
       useMaterial3: true,
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

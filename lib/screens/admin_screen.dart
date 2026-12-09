@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:web/web.dart' as web;
 
 import '../models/question.dart';
+import '../models/quiz.dart';
 import '../services/admin_auth.dart';
 import '../services/api.dart';
 import '../services/face_cutout.dart';
@@ -139,8 +140,18 @@ class _QuestionsScreen extends StatefulWidget {
 }
 
 class _QuestionsScreenState extends State<_QuestionsScreen> {
+  // Prefixed: every app on allapcallapc.github.io shares one localStorage.
+  static const _quizKey = 'zyeux_quiz_id';
+
+  List<Quiz>? _quizzes;
+
+  /// The quiz shown (and played by "Lancer"), remembered in this browser.
+  int? _quizId = int.tryParse(web.window.localStorage.getItem(_quizKey) ?? '');
+
   List<Question>? _questions;
   int _questionSeconds = 20;
+
+  Quiz? get _quiz => _quizzes?.where((q) => q.id == _quizId).firstOrNull;
 
   Api get _api => context.read<AdminAuth>().api;
 
@@ -152,7 +163,13 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
 
   Future<void> _reload() async {
     try {
-      final questions = await _api.questions();
+      final quizzes = await _api.quizzes();
+      if (!mounted) return;
+      setState(() {
+        _quizzes = quizzes;
+        if (!quizzes.any((q) => q.id == _quizId)) _quizId = quizzes.firstOrNull?.id;
+      });
+      final questions = await _api.questions(quizId: _quizId);
       if (mounted) setState(() => _questions = questions);
       _recordFaceProportions(questions);
     } catch (e) {
@@ -226,7 +243,7 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
       }
     }
     if (changed && mounted) {
-      final fresh = await _api.questions();
+      final fresh = await _api.questions(quizId: _quizId);
       if (mounted) setState(() => _questions = fresh);
     }
   }
@@ -242,6 +259,7 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
         builder: (_) => QuestionEditorScreen(
           api: _api,
           question: question,
+          quizId: _quizId,
           knownNames: _knownNames(),
         ),
       ),
@@ -261,7 +279,7 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
 
   Future<void> _startGame() async {
     try {
-      final game = await _api.createGame(questionSeconds: _questionSeconds);
+      final game = await _api.createGame(questionSeconds: _questionSeconds, quizId: _quizId);
       if (!mounted) return;
       await context.read<AdminAuth>().saveHostKey(game.code, game.hostKey);
       if (mounted) Navigator.pushNamed(context, '/host/${game.code}');
@@ -270,13 +288,141 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     }
   }
 
+  void _showQuiz(int id) {
+    web.window.localStorage.setItem(_quizKey, '$id');
+    setState(() {
+      _quizId = id;
+      _questions = null;
+    });
+    _reload();
+  }
+
+  /// Asks for a quiz name; null when cancelled.
+  Future<String?> _askName({required String title, String initial = ''}) async {
+    final controller = TextEditingController(text: initial);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(hintText: 'Noël 2026'),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('OK')),
+        ],
+      ),
+    );
+    controller.dispose();
+    final trimmed = name?.trim() ?? '';
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  Future<void> _newQuiz() async {
+    final name = await _askName(title: 'Nouveau quiz');
+    if (name == null) return;
+    try {
+      final quiz = await _api.addQuiz(name);
+      _showQuiz(quiz.id);
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  Future<void> _renameQuiz() async {
+    final quiz = _quiz;
+    if (quiz == null) return;
+    final name = await _askName(title: 'Renommer le quiz', initial: quiz.name);
+    if (name == null) return;
+    try {
+      await _api.renameQuiz(quiz.id, name);
+      _reload();
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  Future<void> _deleteQuiz() async {
+    final quiz = _quiz;
+    if (quiz == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Supprimer « ${quiz.name} »?'),
+        content: Text(quiz.questionCount == 0
+            ? 'Ce quiz est vide.'
+            : 'Ses ${quiz.questionCount} questions et leurs photos seront supprimées.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _api.deleteQuiz(quiz.id);
+      final other = _quizzes!.firstWhere((q) => q.id != quiz.id);
+      _showQuiz(other.id);
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
+  /// The quiz's name in the app bar: tap to switch quiz, make a new one,
+  /// rename or delete this one.
+  Widget _quizMenu() {
+    final quizzes = _quizzes ?? const <Quiz>[];
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'Changer de quiz',
+      onSelected: (action) => action(),
+      itemBuilder: (context) => [
+        for (final q in quizzes)
+          PopupMenuItem(
+            value: () => _showQuiz(q.id),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(q.id == _quizId ? Icons.check : null),
+              title: Text(q.name),
+              subtitle: Text('${q.questionCount} question${q.questionCount == 1 ? '' : 's'}'),
+            ),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: _newQuiz,
+          child: const ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.add), title: Text('Nouveau quiz')),
+        ),
+        PopupMenuItem(
+          value: _renameQuiz,
+          child: const ListTile(
+              contentPadding: EdgeInsets.zero, leading: Icon(Icons.edit_outlined), title: Text('Renommer ce quiz')),
+        ),
+        if (quizzes.length > 1)
+          PopupMenuItem(
+            value: _deleteQuiz,
+            child: const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.delete_outline),
+                title: Text('Supprimer ce quiz')),
+          ),
+      ],
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(_quiz?.name ?? 'Questions', overflow: TextOverflow.ellipsis)),
+        const Icon(Icons.arrow_drop_down),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final questions = _questions;
     final playable = questions?.where((q) => q.hasPhoto).length ?? 0;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Questions'),
+        title: _quizMenu(),
         actions: [
           IconButton(
             tooltip: 'Se déconnecter',
@@ -299,25 +445,47 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
                   children: [
                     for (final q in questions)
                       Card(
-                        child: ListTile(
-                          leading: SizedBox(
-                            width: 48,
-                            child: q.photoId == null
-                                ? const Icon(Icons.add_a_photo)
-                                : CharacterFrame(
-                                    character: ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
-                                    shape: EyeShape.fromName(q.eyeShape),
-                                    spacing: q.eyeSpacing,
-                                    eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
-                                  ),
-                          ),
-                          title: Text(q.answer),
-                          subtitle: Text([
-                            if (q.needsCrop) '⚠ Place le cadre sur les yeux',
-                            ChristmasCharacter.fromName(q.character)?.label ?? 'Personnage au hasard',
-                            q.choices.isEmpty ? 'autres choix au hasard' : 'autres choix : ${q.choices.join(', ')}',
-                          ].join(' · ')),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
                           onTap: () => _edit(q),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            child: Row(children: [
+                              // The character's own proportions (100 x 133), so
+                              // it fits the row instead of spilling out of it.
+                              SizedBox(
+                                width: 54,
+                                height: 72,
+                                child: q.photoId == null
+                                    ? const Icon(Icons.add_a_photo)
+                                    : CharacterFrame(
+                                        character:
+                                            ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
+                                        shape: EyeShape.fromName(q.eyeShape),
+                                        spacing: q.eyeSpacing,
+                                        eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
+                                      ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(q.answer, style: Theme.of(context).textTheme.titleMedium),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      if (q.needsCrop) '⚠ Place le cadre sur les yeux',
+                                      ChristmasCharacter.fromName(q.character)?.label ?? 'Personnage au hasard',
+                                      q.choices.isEmpty
+                                          ? 'autres choix au hasard'
+                                          : 'autres choix : ${q.choices.join(', ')}',
+                                    ].join(' · '),
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                                  ),
+                                ]),
+                              ),
+                              const Icon(Icons.chevron_right, color: Colors.white54),
+                            ]),
+                          ),
                         ),
                       ),
                   ],

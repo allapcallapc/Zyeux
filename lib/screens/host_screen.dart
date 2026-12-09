@@ -12,6 +12,7 @@ import '../widgets/characters.dart';
 import '../widgets/countdown.dart';
 import '../widgets/eye_photo.dart';
 import '../widgets/leaderboard_list.dart';
+import '../widgets/podium.dart';
 import '../widgets/reveal.dart';
 
 /// The TV: meant for a laptop plugged into the television, full screen.
@@ -86,11 +87,23 @@ class _HostScreenState extends State<HostScreen> {
                   padding: const EdgeInsets.all(32),
                   child: view == null
                       ? const Center(child: CircularProgressIndicator())
-                      : _body(view),
+                      : Stack(children: [
+                          Positioned.fill(child: _body(view)),
+                          // Latecomers can scan in at any time.
+                          if (view.phase != Phase.lobby && view.phase != Phase.podium)
+                            Positioned(left: 0, bottom: 0, child: _JoinCorner(code: view.code)),
+                        ]),
                 ),
               ),
-              floatingActionButton: view == null || view.phase == Phase.podium
+              floatingActionButton: view == null
                   ? null
+                  : view.phase == Phase.podium
+                  // The game is over: back to the questions, to start another.
+                  ? FloatingActionButton.extended(
+                      onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/admin', (_) => false),
+                      icon: const Icon(Icons.arrow_back),
+                      label: const Text('Retour aux questions'),
+                    )
                   : FloatingActionButton.extended(
                       onPressed: _next,
                       icon: const Icon(Icons.arrow_forward),
@@ -116,7 +129,7 @@ class _HostScreenState extends State<HostScreen> {
       Phase.lobby => _Lobby(view: view),
       Phase.question || Phase.reveal when question != null => _Question(view: view, question: question),
       Phase.leaderboard => Center(child: SizedBox(width: 700, child: LeaderboardList(players: view.players))),
-      Phase.podium => _Podium(view: view),
+      Phase.podium => Podium(players: view.players),
       _ => const SizedBox.shrink(),
     };
   }
@@ -129,9 +142,7 @@ class _Lobby extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Hash URL: GitHub Pages can't route /join/ABCD paths, but #/join/ABCD
-    // always loads index.html.
-    final joinUrl = '${Uri.base.origin}${Uri.base.path}#/join/${view.code}';
+    final joinUrl = _joinUrl(view.code);
     return Row(
       children: [
         Expanded(
@@ -163,6 +174,32 @@ class _Lobby extends StatelessWidget {
           ]),
         ),
       ],
+    );
+  }
+}
+
+/// The QR code to join this game (hash URL: GitHub Pages can't route
+/// /join/ABCD paths, but #/join/ABCD always loads index.html).
+String _joinUrl(String code) => '${Uri.base.origin}${Uri.base.path}#/join/$code';
+
+/// A small QR code and the game code in a corner of the TV during the
+/// game, for guests who arrive late.
+class _JoinCorner extends StatelessWidget {
+  const _JoinCorner({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        QrImageView(data: _joinUrl(code), size: 72, padding: EdgeInsets.zero),
+        const SizedBox(height: 2),
+        Text(code,
+            style: const TextStyle(color: AppColors.night, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 2)),
+      ]),
     );
   }
 }
@@ -254,22 +291,6 @@ class _Question extends StatelessWidget {
   }
 }
 
-class _Podium extends StatelessWidget {
-  const _Podium({required this.view});
-
-  final HostView view;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('🎄 Podium 🎄', style: Theme.of(context).textTheme.displayMedium),
-        const SizedBox(height: 32),
-        SizedBox(width: 700, child: LeaderboardList(players: view.players, limit: 3)),
-      ]),
-    );
-  }
-}
 
 String _hostErrorText(Object? code, Object? fallback) => switch (code) {
       'no_players' => 'Il faut au moins un joueur pour commencer.',
