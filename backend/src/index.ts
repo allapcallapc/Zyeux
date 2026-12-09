@@ -10,7 +10,7 @@ import {
   photoIdFromKey,
   sameName,
 } from "./game-logic";
-import type { Bindings, EyeRect, Question, QuestionRow } from "./types";
+import type { Bindings, EyeRect, Question, QuestionRow, Quiz } from "./types";
 
 export { GameRoom } from "./game-room";
 
@@ -21,7 +21,7 @@ const MAX_QUESTION_SECONDS = 120;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
 const QUESTION_COLUMNS =
-  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type";
+  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type, quiz_id";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -77,22 +77,89 @@ admin.use("*", requirePassphrase);
 
 admin.get("/health", (c) => c.json({ ok: true, app: "zyeux" }));
 
-admin.get("/questions", async (c) => {
+// --- Quizzes: sets of questions played together --------------------------
+
+admin.get("/quizzes", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `select ${QUESTION_COLUMNS} from questions order by id`,
+    `select id, name, (select count(*) from questions where quiz_id = quizzes.id) as questionCount
+     from quizzes order by id`,
+  ).all<Quiz>();
+  return c.json(results);
+});
+
+// Body: {name}.
+admin.post("/quizzes", async (c) => {
+  const name = cleanQuizName((await c.req.json().catch(() => null))?.name);
+  if (!name) return c.json({ error: "The quiz needs a name.", code: "quiz_name_empty" }, 400);
+  const quiz = await c.env.DB.prepare("insert into quizzes (name) values (?) returning id, name")
+    .bind(name)
+    .first<{ id: number; name: string }>();
+  return c.json({ ...quiz!, questionCount: 0 }, 201);
+});
+
+admin.patch("/quizzes/:id", async (c) => {
+  const name = cleanQuizName((await c.req.json().catch(() => null))?.name);
+  if (!name) return c.json({ error: "The quiz needs a name.", code: "quiz_name_empty" }, 400);
+  const quiz = await c.env.DB.prepare(
+    `update quizzes set name = ? where id = ?
+     returning id, name, (select count(*) from questions where quiz_id = quizzes.id) as questionCount`,
+  )
+    .bind(name, Number(c.req.param("id")))
+    .first<Quiz>();
+  if (!quiz) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  return c.json(quiz);
+});
+
+// Deletes a quiz with all its questions and their photos. The last quiz
+// stays (there's always one to add questions to).
+admin.delete("/quizzes/:id", async (c) => {
+  const id = Number(c.req.param("id"));
+  const count = await c.env.DB.prepare("select count(*) as n from quizzes").first<{ n: number }>();
+  if ((count?.n ?? 0) <= 1) {
+    return c.json({ error: "This is the only quiz.", code: "last_quiz" }, 409);
+  }
+  const quiz = await c.env.DB.prepare("delete from quizzes where id = ? returning id").bind(id).first();
+  if (!quiz) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  const { results } = await c.env.DB.prepare(
+    "delete from questions where quiz_id = ? returning photo_key, face_key, cutout_key",
+  )
+    .bind(id)
+    .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
+  const keys = [...new Set(results.flatMap((r) => [r.photo_key, r.face_key, r.cutout_key]))].filter(
+    (k): k is string => !!k,
+  );
+  if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
+  return c.body(null, 204);
+});
+
+// --- Questions ------------------------------------------------------------
+
+// ?quizId=N: only that quiz's questions.
+admin.get("/questions", async (c) => {
+  const quizId = c.req.query("quizId");
+  const { results } = await (quizId === undefined
+    ? c.env.DB.prepare(`select ${QUESTION_COLUMNS} from questions order by id`)
+    : c.env.DB.prepare(`select ${QUESTION_COLUMNS} from questions where quiz_id = ? order by id`).bind(Number(quizId))
   ).all<QuestionRow>();
   return c.json(results.map(toQuestion));
 });
 
-// Body: {answer, choices?, eyeRect?, character?}. The photos are uploaded
-// separately right after (PUT /questions/:id/face and /eyes).
+// Body: {quizId?, answer, choices?, eyeRect?, character?}. The photos are
+// uploaded separately right after (PUT /questions/:id/face and /eyes). No
+// quizId: the first quiz.
 admin.post("/questions", async (c) => {
-  const parsed = parseQuestionBody(await c.req.json().catch(() => null));
+  const body = await c.req.json().catch(() => null);
+  const parsed = parseQuestionBody(body);
   if ("error" in parsed) return c.json(parsed, 400);
+  const quiz = await (body?.quizId === undefined || body?.quizId === null
+    ? c.env.DB.prepare("select id from quizzes order by id limit 1")
+    : c.env.DB.prepare("select id from quizzes where id = ?").bind(Number(body.quizId))
+  ).first<{ id: number }>();
+  if (!quiz) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
   const row = await c.env.DB.prepare(
-    `insert into questions (answer, choices, eye_rect, character) values (?, ?, ?, ?) returning ${QUESTION_COLUMNS}`,
+    `insert into questions (answer, choices, eye_rect, character, quiz_id) values (?, ?, ?, ?, ?) returning ${QUESTION_COLUMNS}`,
   )
-    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect, parsed.character)
+    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect, parsed.character, quiz.id)
     .first<QuestionRow>();
   return c.json(toQuestion(row!), 201);
 });
@@ -180,8 +247,12 @@ admin.post("/games", async (c) => {
   }
   const count = body.questionCount === undefined ? undefined : Number(body.questionCount);
 
-  const { results } = await c.env.DB.prepare(
-    `select ${QUESTION_COLUMNS} from questions where photo_key is not null`,
+  // quizId: play that quiz's questions (all of them when missing).
+  const { results } = await (body.quizId === undefined || body.quizId === null
+    ? c.env.DB.prepare(`select ${QUESTION_COLUMNS} from questions where photo_key is not null`)
+    : c.env.DB.prepare(`select ${QUESTION_COLUMNS} from questions where photo_key is not null and quiz_id = ?`).bind(
+        Number(body.quizId),
+      )
   ).all<QuestionRow>();
   let questions;
   try {
@@ -229,6 +300,7 @@ function toQuestion(row: QuestionRow): Question {
     cutoutPhotoId: row.cutout_key ? photoIdFromKey(row.cutout_key) : null,
     eyeRect: parseEyeRect(row.eye_rect),
     character: row.character,
+    quizId: row.quiz_id,
   };
 }
 
@@ -316,6 +388,10 @@ function parseQuestionBody(
     return { error: `character must be one of ${CHARACTERS.join(", ")}.`, code: "bad_character" };
   }
   return { answer, choices, eyeRect, character: character as string | null };
+}
+
+function cleanQuizName(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().replace(/\s+/g, " ").slice(0, 40) : "";
 }
 
 function cleanName(raw: unknown): string {

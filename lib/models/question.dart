@@ -20,9 +20,13 @@ class Question {
     this.noseAt,
     this.lipAt,
     this.character,
+    this.quizId,
   });
 
   final int id;
+
+  /// The quiz it belongs to.
+  final int? quizId;
   final String answer;
 
   /// The other names offered (at most 3). Empty: picked at random from the
@@ -98,6 +102,7 @@ class Question {
       noseAt: pointFromJson(rect?['nose']),
       lipAt: pointFromJson(rect?['lip']),
       character: json['character'] as String?,
+      quizId: json['quizId'] as int?,
     );
   }
 }

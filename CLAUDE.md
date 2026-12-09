@@ -8,7 +8,8 @@ Zyeux: a Kahoot-style party game for Christmas. The TV shows a close-up of
 someone's eyes; everyone answers "whose eyes are these?" on their phone
 from up to 4 names.
 
-The admin defines **questions**, not a guest list: each question is a full
+The admin defines **quizzes** of **questions** (e.g. the party's real quiz
+and a test one; a game plays one quiz), not a guest list: each question is a full
 face photo + a box over the eyes + a Christmas character + the right name +
 up to 3 other names to offer (typed freely, with suggestions from the other
 questions). During the question the eyes peek through the character
@@ -34,7 +35,7 @@ R2), with three deliberate differences:
    `production` env. PRs deploy to `/pr-<n>/` + the Worker's `staging` env.
 3. **Real-time.** A game in progress lives in a Durable Object
    (`backend/src/game-room.ts`), one per game code, with a WebSocket to
-   every screen. D1 only holds the questions.
+   every screen. D1 only holds the quizzes and their questions.
 
 PR titles still use Conventional Commits (`feat:`, `fix:`...), for a
 readable history - there's just no version bump attached.

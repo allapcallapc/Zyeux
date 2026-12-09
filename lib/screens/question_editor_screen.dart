@@ -21,9 +21,13 @@ class QuestionEditorScreen extends StatefulWidget {
     required this.api,
     required this.knownNames,
     this.question,
+    this.quizId,
   });
 
   final Api api;
+
+  /// The quiz a new question goes into.
+  final int? quizId;
 
   /// Names used in the other questions, offered as suggestions.
   final List<String> knownNames;
@@ -229,6 +233,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         cutout = await cutOutFace(_face!, _cutoutMarks);
       }
     final input = QuestionInput(
+      quizId: widget.quizId,
       answer: answer,
       choices: [
         for (final c in _others)

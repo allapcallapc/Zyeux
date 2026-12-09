@@ -15,6 +15,15 @@ export interface QuestionRow {
   character: string | null;
   cutout_key: string | null;
   cutout_content_type: string | null;
+  /** The quiz it belongs to (see migrations/0006_quizzes.sql). */
+  quiz_id: number | null;
+}
+
+/** A set of questions played together (the party's, a test one...). */
+export interface Quiz {
+  id: number;
+  name: string;
+  questionCount: number;
 }
 
 /** Where the eyes are in the face photo, in fractions of its size. */
@@ -60,6 +69,7 @@ export interface Question {
   eyeRect: EyeRect | null;
   /** The Christmas character; null = a random one each game. */
   character: string | null;
+  quizId: number | null;
 }
 
 export interface Bindings {

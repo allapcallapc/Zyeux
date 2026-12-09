@@ -19,8 +19,9 @@ Public (players' phones, no passphrase):
 Admin (`Authorization: Bearer <API_PASSPHRASE>`):
 
 - `GET /health`
-- `GET/POST /questions` `{answer, choices?, eyeRect?, character?}`, `PATCH/DELETE /questions/:id`, `PUT /questions/:id/face` and `/eyes` (image body)
-- `POST /games` `{questionSeconds?, questionCount?}` -> `{code, hostKey, questionCount}`
+- `GET/POST /quizzes` `{name}`, `PATCH/DELETE /quizzes/:id` (deletes its questions; never the last quiz)
+- `GET/POST /questions` (`?quizId=`, body `quizId`) `{answer, choices?, eyeRect?, character?}`, `PATCH/DELETE /questions/:id`, `PUT /questions/:id/face` and `/eyes` (image body)
+- `POST /games` (`quizId`) `{questionSeconds?, questionCount?}` -> `{code, hostKey, questionCount}`
 
 ## WebSocket protocol
 

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/backend_config.dart';
 import '../models/question.dart';
+import '../models/quiz.dart';
 
 class ApiException implements Exception {
   ApiException(this.message, [this.code]);
@@ -51,8 +52,28 @@ class Api {
     }
   }
 
-  Future<List<Question>> questions() async {
-    final body = _decode(await _client.get(_uri('/questions'), headers: _headers));
+  Future<List<Quiz>> quizzes() async {
+    final body = _decode(await _client.get(_uri('/quizzes'), headers: _headers));
+    return (body as List).map((q) => Quiz.fromJson(q as Map<String, dynamic>)).toList();
+  }
+
+  Future<Quiz> addQuiz(String name) async => Quiz.fromJson(
+      _decode(await _client.post(_uri('/quizzes'), headers: _headers, body: jsonEncode({'name': name}))));
+
+  Future<Quiz> renameQuiz(int id, String name) async => Quiz.fromJson(
+      _decode(await _client.patch(_uri('/quizzes/$id'), headers: _headers, body: jsonEncode({'name': name}))));
+
+  /// Deletes the quiz with all its questions (never the last quiz).
+  Future<bool> deleteQuiz(int id) async {
+    _decode(await _client.delete(_uri('/quizzes/$id'), headers: _headers));
+    return true;
+  }
+
+  /// One quiz's questions ([quizId]), or all of them.
+  Future<List<Question>> questions({int? quizId}) async {
+    final body = _decode(await _client.get(
+        _uri(quizId == null ? '/questions' : '/questions?quizId=$quizId'),
+        headers: _headers));
     return (body as List).map((q) => Question.fromJson(q as Map<String, dynamic>)).toList();
   }
 
@@ -103,6 +124,7 @@ class Api {
   Future<({String code, String hostKey, int questionCount})> createGame({
     int questionSeconds = 20,
     int? questionCount,
+    int? quizId,
   }) async {
     final body = _decode(await _client.post(
       _uri('/games'),
@@ -110,6 +132,7 @@ class Api {
       body: jsonEncode({
         'questionSeconds': questionSeconds,
         'questionCount': ?questionCount,
+        'quizId': ?quizId,
       }),
     ));
     return (
@@ -145,8 +168,11 @@ class QuestionInput {
     this.noseAt,
     this.lipAt,
     this.character,
+    this.quizId,
   });
 
+  /// The quiz a new question goes into (ignored when updating).
+  final int? quizId;
   final String answer;
   final List<String> choices;
   final Rect? eyeRect;
@@ -166,6 +192,7 @@ class QuestionInput {
   Map<String, Object?> toJson() {
     final r = eyeRect;
     return {
+      'quizId': ?quizId,
       'answer': answer,
       'choices': choices,
       'eyeRect': r == null
