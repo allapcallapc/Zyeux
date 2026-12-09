@@ -8,8 +8,10 @@
 //   bytes: the photo (Uint8Array, JPEG/PNG)
 //   result: [x0, y0, x1, y1, ...] in fractions of the photo's width/height:
 //   the face outline (36 points: forehead -> right cheek -> chin -> left
-//   cheek), then the tip of the nose, then the top of the upper lip. Null
-//   when no face is found (a dog, a back of a head...).
+//   cheek), then the tip of the nose, then the top of the upper lip, then
+//   the corners of the eyes (image left to right: outer, inner, inner,
+//   outer) to place the eye box. Null when no face is found (a dog, a back
+//   of a head...).
 (function () {
   const VERSION = '1.3.0';
   const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
@@ -47,8 +49,9 @@
       const result = detector.detect(bitmap);
       const points = result && result.faceLandmarks && result.faceLandmarks[0];
       if (!points) return null;
-      // 1 = tip of the nose, 0 = top of the upper lip.
-      return [...OVAL, 1, 0].flatMap((i) => [points[i].x, points[i].y]);
+      // 1 = tip of the nose, 0 = top of the upper lip; 33/133 and 362/263 =
+      // the corners of the eye on the photo's left, then on its right.
+      return [...OVAL, 1, 0, 33, 133, 362, 263].flatMap((i) => [points[i].x, points[i].y]);
     } finally {
       bitmap.close();
     }

@@ -1,7 +1,7 @@
 import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Offset, Rect;
+import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:web/web.dart' as web;
 
@@ -16,8 +16,13 @@ const _cutoutMaxWidth = 700;
 
 /// Points of a face in a photo, in fractions of the photo's size: its
 /// outline (forehead, cheeks, chin), the tip of its nose and the top of its
-/// upper lip - where the reveal puts Rudolph's nose, Santa's moustache...
-typedef FaceLandmarks = ({List<Offset> outline, Offset nose, Offset lip});
+/// upper lip - where the reveal puts Rudolph's nose, Santa's moustache... -
+/// and the corners of the eyes (left to right on the photo; null when
+/// guessed), to place the eye box by itself.
+typedef FaceLandmarks = ({List<Offset> outline, Offset nose, Offset lip, List<Offset>? eyeCorners});
+
+/// Number of points on the detected outline (web/face_cutout.js's OVAL).
+const _outlinePoints = 36;
 
 /// The face's landmarks, or null if no face was found - or the detector
 /// couldn't load (offline...): callers then use [fallbackLandmarks].
@@ -27,8 +32,13 @@ Future<FaceLandmarks?> detectFace(Uint8List bytes) async {
     if (result == null) return null;
     final n = result.toDart.map((v) => v.toDartDouble).toList();
     final points = [for (var i = 0; i + 1 < n.length; i += 2) Offset(n[i], n[i + 1])];
-    if (points.length < 5) return null;
-    return (outline: points.sublist(0, points.length - 2), nose: points[points.length - 2], lip: points.last);
+    if (points.length < _outlinePoints + 2) return null;
+    return (
+      outline: points.sublist(0, _outlinePoints),
+      nose: points[_outlinePoints],
+      lip: points[_outlinePoints + 1],
+      eyeCorners: points.length >= _outlinePoints + 6 ? points.sublist(_outlinePoints + 2, _outlinePoints + 6) : null,
+    );
   } catch (_) {
     return null;
   }
@@ -59,6 +69,31 @@ FaceLandmarks fallbackLandmarks(Rect eyeRect, double angleDegrees, double aspect
     ],
     nose: back(eyes + down * (faceH * 0.24)),
     lip: back(eyes + down * (faceH * 0.36)),
+    eyeCorners: null,
+  );
+}
+
+/// Where the eye box goes for a detected face: centered on the eyes, as
+/// tilted as they are, a bit wider than corner to corner. [size] is the
+/// photo's size in pixels; [eyeAspect] the box's width / height. Null when
+/// the eyes weren't found.
+({Rect rect, double angle})? eyeBoxFor(FaceLandmarks marks, Size size, double eyeAspect) {
+  final corners = marks.eyeCorners;
+  if (corners == null || corners.length < 4) return null;
+  Offset px(Offset p) => Offset(p.dx * size.width, p.dy * size.height);
+  final left = px(corners[0]), right = px(corners[3]);
+  final center = [for (final c in corners) px(c)].reduce((a, b) => a + b) / 4;
+  final across = right - left;
+  final width = across.distance * 1.45;
+  final height = width / eyeAspect;
+  final angle = math.atan2(across.dy, across.dx) * 180 / math.pi;
+  return (
+    rect: Rect.fromCenter(
+      center: Offset(center.dx / size.width, center.dy / size.height),
+      width: width / size.width,
+      height: height / size.height,
+    ),
+    angle: angle.clamp(-30.0, 30.0),
   );
 }
 

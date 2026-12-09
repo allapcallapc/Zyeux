@@ -1,5 +1,9 @@
+import 'dart:js_interop';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:web/web.dart' as web;
 
 import '../models/question.dart';
 import '../services/api.dart';
@@ -70,6 +74,15 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   /// from the eyes.
   FaceLandmarks? _marks;
 
+  /// The eye box is still where it started on a new photo: put it on the
+  /// eyes as soon as the face detector finds them.
+  bool _autoEyes = false;
+
+  /// Paste a copied photo (Ctrl+V) instead of picking a file.
+  late final JSFunction _onPaste = (web.ClipboardEvent e) {
+    _paste(e);
+  }.toJS;
+
   /// The detection running for the current face photo.
   Future<void>? _detection;
   bool _detecting = false;
@@ -89,10 +102,12 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
     super.initState();
     final faceId = widget.question?.facePhotoId;
     if (faceId != null) _loadExistingFace(faceId);
+    web.document.addEventListener('paste', _onPaste);
   }
 
   @override
   void dispose() {
+    web.document.removeEventListener('paste', _onPaste);
     _answer.dispose();
     for (final c in _others) {
       c.dispose();
@@ -112,6 +127,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       setState(() {
         _setFace(face);
         _eyeRect = saved ?? EyeCropper.initial(_faceSize!);
+        _autoEyes = saved == null;
         // Never cropped (a question from before the crop existed): save the
         // default crop even if the box isn't touched.
         _cropChanged = saved == null;
@@ -140,6 +156,13 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       _marks = marks;
       _detecting = false;
       _previewCutout = null;
+      final box = _autoEyes && marks != null ? eyeBoxFor(marks, _faceSize!, kEyeAspect) : null;
+      if (box != null) {
+        _eyeRect = box.rect;
+        _eyeAngle = box.angle;
+        _cropChanged = true;
+      }
+      _autoEyes = false;
     });
     if (_showRevealPreview) _makePreview();
   }
@@ -170,13 +193,34 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   Future<void> _pickPhoto() async {
     final file = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (file == null) return;
+    await _usePhoto(await file.readAsBytes());
+  }
+
+  /// A photo copied elsewhere (a Facebook photo, a screenshot...) and
+  /// pasted with Ctrl+V.
+  Future<void> _paste(web.ClipboardEvent event) async {
+    final files = event.clipboardData?.files;
+    if (files == null || _busy || _loadingFace) return;
+    for (var i = 0; i < files.length; i++) {
+      final file = files.item(i);
+      if (file != null && file.type.startsWith('image/')) {
+        event.preventDefault();
+        final buffer = await file.arrayBuffer().toDart;
+        await _usePhoto(buffer.toDart.asUint8List());
+        return;
+      }
+    }
+  }
+
+  Future<void> _usePhoto(Uint8List bytes) async {
     setState(() => _loadingFace = true);
     try {
-      final face = await prepareFacePhoto(await file.readAsBytes());
+      final face = await prepareFacePhoto(bytes);
       if (!mounted) return;
       setState(() {
         _setFace(face);
         _eyeRect = EyeCropper.initial(_faceSize!);
+        _autoEyes = true;
         _eyeAngle = 0;
         _faceChanged = true;
         _cropChanged = true;
@@ -199,6 +243,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         _setFace(rotated);
         // The old box means nothing on the turned photo: start over.
         _eyeRect = EyeCropper.initial(_faceSize!);
+        _autoEyes = true;
         _eyeAngle = 0;
         _faceChanged = true;
         _cropChanged = true;
@@ -374,6 +419,8 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
               Icon(Icons.add_a_photo, size: 40),
               SizedBox(height: 8),
               Text('Choisir une photo du visage'),
+              SizedBox(height: 4),
+              Text('ou colle-la ici (Ctrl+V)', style: TextStyle(fontSize: 12, color: Colors.white60)),
             ]),
           ),
         ),
@@ -409,6 +456,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         onChanged: (r) => setState(() {
           _eyeRect = r;
           _cropChanged = true;
+          _autoEyes = false;
           if (_marks == null) _previewCutout = null;
         }),
       ),
