@@ -12,6 +12,7 @@ import '../widgets/characters.dart';
 import '../widgets/countdown.dart';
 import '../widgets/eye_photo.dart';
 import '../widgets/leaderboard_list.dart';
+import '../widgets/podium.dart';
 import '../widgets/reveal.dart';
 
 /// The TV: meant for a laptop plugged into the television, full screen.
@@ -128,7 +129,7 @@ class _HostScreenState extends State<HostScreen> {
       Phase.lobby => _Lobby(view: view),
       Phase.question || Phase.reveal when question != null => _Question(view: view, question: question),
       Phase.leaderboard => Center(child: SizedBox(width: 700, child: LeaderboardList(players: view.players))),
-      Phase.podium => _Podium(view: view),
+      Phase.podium => Podium(players: view.players),
       _ => const SizedBox.shrink(),
     };
   }
@@ -290,22 +291,6 @@ class _Question extends StatelessWidget {
   }
 }
 
-class _Podium extends StatelessWidget {
-  const _Podium({required this.view});
-
-  final HostView view;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('🎄 Podium 🎄', style: Theme.of(context).textTheme.displayMedium),
-        const SizedBox(height: 32),
-        SizedBox(width: 700, child: LeaderboardList(players: view.players, limit: 3)),
-      ]),
-    );
-  }
-}
 
 String _hostErrorText(Object? code, Object? fallback) => switch (code) {
       'no_players' => 'Il faut au moins un joueur pour commencer.',
