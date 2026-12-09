@@ -136,13 +136,61 @@ admin.delete("/quizzes/:id", async (c) => {
   )
     .bind(id)
     .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
-  const keys = [
-    ...new Set([...versions, ...results].flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])),
-  ].filter(
-    (k): k is string => !!k,
+  // A duplicated quiz shares its photos: only delete what nothing uses.
+  c.executionCtx.waitUntil(
+    deleteUnused(c.env, [...versions, ...results].flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])),
   );
-  if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
   return c.body(null, 204);
+});
+
+// Body: {name?}. A copy of the quiz with all its questions (to try changes
+// on a test quiz, or start next year's from this one). The copies keep
+// their photo history, and share the original's photos (R2 objects are
+// only deleted once unused).
+admin.post("/quizzes/:id/duplicate", async (c) => {
+  const id = Number(c.req.param("id"));
+  const source = await c.env.DB.prepare("select id, name from quizzes where id = ?")
+    .bind(id)
+    .first<{ id: number; name: string }>();
+  if (!source) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  const name = cleanQuizName((await c.req.json().catch(() => null))?.name) || cleanQuizName(`${source.name} (copie)`);
+  const quiz = await c.env.DB.prepare("insert into quizzes (name) values (?) returning id, name")
+    .bind(name)
+    .first<{ id: number; name: string }>();
+  // Each question with its photo history, the photo in use still in use.
+  const { results: questions } = await c.env.DB.prepare(`select ${QUESTION_COLUMNS} from questions where quiz_id = ? order by id`)
+    .bind(id)
+    .all<QuestionRow>();
+  for (const q of questions) {
+    const copy = await c.env.DB.prepare(
+      `insert into questions
+         (answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
+          cutout_key, cutout_content_type, quiz_id)
+       select answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
+          cutout_key, cutout_content_type, ?
+       from questions where id = ? returning id`,
+    )
+      .bind(quiz!.id, q.id)
+      .first<{ id: number }>();
+    const { results: versions } = await c.env.DB.prepare(
+      `insert into question_photos
+         (question_id, photo_key, photo_content_type, face_key, face_content_type, cutout_key, cutout_content_type, eye_rect)
+       select ?, photo_key, photo_content_type, face_key, face_content_type, cutout_key, cutout_content_type, eye_rect
+       from question_photos where question_id = ? order by id returning id`,
+    )
+      .bind(copy!.id, q.id)
+      .all<{ id: number }>();
+    if (q.photo_version_id !== null) {
+      const { results: originals } = await c.env.DB.prepare("select id from question_photos where question_id = ? order by id")
+        .bind(q.id)
+        .all<{ id: number }>();
+      const inUse = versions[originals.findIndex((v) => v.id === q.photo_version_id)];
+      if (inUse) {
+        await c.env.DB.prepare("update questions set photo_version_id = ? where id = ?").bind(inUse.id, copy!.id).run();
+      }
+    }
+  }
+  return c.json({ ...quiz!, questionCount: questions.length }, 201);
 });
 
 // --- Questions ------------------------------------------------------------
@@ -215,10 +263,9 @@ admin.delete("/questions/:id", async (c) => {
   )
     .bind(id)
     .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
-  const keys = [
-    ...new Set([row, ...versions].flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])),
-  ].filter((k): k is string => !!k);
-  if (keys.length) c.executionCtx.waitUntil(c.env.PHOTOS.delete(keys));
+  c.executionCtx.waitUntil(
+    deleteUnused(c.env, [row, ...versions].flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])),
+  );
   return c.body(null, 204);
 });
 

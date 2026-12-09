@@ -63,6 +63,10 @@ class Api {
   Future<Quiz> renameQuiz(int id, String name) async => Quiz.fromJson(
       _decode(await _client.patch(_uri('/quizzes/$id'), headers: _headers, body: jsonEncode({'name': name}))));
 
+  /// A copy of the quiz with all its questions (sharing their photos).
+  Future<Quiz> duplicateQuiz(int id, String name) async => Quiz.fromJson(_decode(await _client
+      .post(_uri('/quizzes/$id/duplicate'), headers: _headers, body: jsonEncode({'name': name}))));
+
   /// Deletes the quiz with all its questions (never the last quiz).
   Future<bool> deleteQuiz(int id) async {
     _decode(await _client.delete(_uri('/quizzes/$id'), headers: _headers));
