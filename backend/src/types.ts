@@ -15,8 +15,34 @@ export interface QuestionRow {
   character: string | null;
   cutout_key: string | null;
   cutout_content_type: string | null;
+  /** The question_photos row in use (see migrations/0005_photo_history.sql). */
+  photo_version_id: number | null;
   /** The quiz it belongs to (see migrations/0006_quizzes.sql). */
   quiz_id: number | null;
+}
+
+/** One photo in a question's history (D1 row). */
+export interface PhotoVersionRow {
+  id: number;
+  question_id: number;
+  photo_key: string | null;
+  photo_content_type: string | null;
+  face_key: string | null;
+  face_content_type: string | null;
+  cutout_key: string | null;
+  cutout_content_type: string | null;
+  eye_rect: string | null;
+  created_at: string;
+}
+
+/** One photo in a question's history, as returned by the API. */
+export interface PhotoVersion {
+  id: number;
+  photoId: string | null;
+  facePhotoId: string | null;
+  cutoutPhotoId: string | null;
+  eyeRect: EyeRect | null;
+  createdAt: string;
 }
 
 /** A set of questions played together (the party's, a test one...). */
@@ -69,6 +95,8 @@ export interface Question {
   eyeRect: EyeRect | null;
   /** The Christmas character; null = a random one each game. */
   character: string | null;
+  /** The photo of the history in use (the fields above are its copy). */
+  photoVersionId: number | null;
   quizId: number | null;
 }
 

@@ -21,7 +21,11 @@ character's head, under its hat and accessories: the editor finds the face
 outline with MediaPipe's Face Landmarker in the browser (`web/face_cutout.js`,
 loaded from jsDelivr on first use; `lib/services/face_cutout.dart`), or
 falls back to an oval around the eyes (dogs...). A question with no other names gets
-random ones from the names used in the other questions. The person in a
+random ones from the names used in the other questions. A question keeps
+a history of photos to compare (`question_photos`, each with its own eye
+box, eyes crop and cut-out); the one shown in the editor when saving is the
+one played: it's copied onto the question's own columns
+(`photo_version_id`), so games only read `questions`. The person in a
 photo doesn't have to be at the party, and can be in several questions.
 Players are separate: they just type a name when they join a game. Fast right answers score more; leaderboard between questions,
 podium at the end.
@@ -35,7 +39,8 @@ R2), with three deliberate differences:
    `production` env. PRs deploy to `/pr-<n>/` + the Worker's `staging` env.
 3. **Real-time.** A game in progress lives in a Durable Object
    (`backend/src/game-room.ts`), one per game code, with a WebSocket to
-   every screen. D1 only holds the quizzes and their questions.
+   every screen. D1 only holds the quizzes, their questions and the
+   questions' photo history.
 
 PR titles still use Conventional Commits (`feat:`, `fix:`...), for a
 readable history - there's just no version bump attached.

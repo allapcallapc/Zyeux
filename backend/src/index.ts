@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
 import {
@@ -10,7 +10,7 @@ import {
   photoIdFromKey,
   sameName,
 } from "./game-logic";
-import type { Bindings, EyeRect, Question, QuestionRow, Quiz } from "./types";
+import type { Bindings, EyeRect, PhotoVersion, PhotoVersionRow, Question, QuestionRow, Quiz } from "./types";
 
 export { GameRoom } from "./game-room";
 
@@ -21,7 +21,11 @@ const MAX_QUESTION_SECONDS = 120;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
 const QUESTION_COLUMNS =
-  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type, quiz_id";
+  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type, photo_version_id, quiz_id";
+const VERSION_COLUMNS =
+  "id, question_id, photo_key, photo_content_type, face_key, face_content_type, cutout_key, cutout_content_type, eye_rect, created_at";
+// Most photos kept in one question's history.
+const MAX_VERSIONS = 20;
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -120,19 +124,29 @@ admin.delete("/quizzes/:id", async (c) => {
   }
   const quiz = await c.env.DB.prepare("delete from quizzes where id = ? returning id").bind(id).first();
   if (!quiz) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  // Its questions' photo histories first, while we can still find them.
+  const { results: versions } = await c.env.DB.prepare(
+    `delete from question_photos where question_id in (select id from questions where quiz_id = ?)
+     returning photo_key, face_key, cutout_key`,
+  )
+    .bind(id)
+    .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
   const { results } = await c.env.DB.prepare(
     "delete from questions where quiz_id = ? returning photo_key, face_key, cutout_key",
   )
     .bind(id)
     .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
   // A duplicated quiz shares its photos: only delete what nothing uses.
-  c.executionCtx.waitUntil(deleteUnused(c.env, results.flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])));
+  c.executionCtx.waitUntil(
+    deleteUnused(c.env, [...versions, ...results].flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])),
+  );
   return c.body(null, 204);
 });
 
 // Body: {name?}. A copy of the quiz with all its questions (to try changes
-// on a test quiz, or start next year's from this one). The copies share
-// the original's photos (R2 objects are only deleted once unused).
+// on a test quiz, or start next year's from this one). The copies keep
+// their photo history, and share the original's photos (R2 objects are
+// only deleted once unused).
 admin.post("/quizzes/:id/duplicate", async (c) => {
   const id = Number(c.req.param("id"));
   const source = await c.env.DB.prepare("select id, name from quizzes where id = ?")
@@ -143,17 +157,40 @@ admin.post("/quizzes/:id/duplicate", async (c) => {
   const quiz = await c.env.DB.prepare("insert into quizzes (name) values (?) returning id, name")
     .bind(name)
     .first<{ id: number; name: string }>();
-  const copied = await c.env.DB.prepare(
-    `insert into questions
-       (answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
-        cutout_key, cutout_content_type, quiz_id)
-     select answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
-        cutout_key, cutout_content_type, ?
-     from questions where quiz_id = ? order by id`,
-  )
-    .bind(quiz!.id, id)
-    .run();
-  return c.json({ ...quiz!, questionCount: copied.meta.changes ?? 0 }, 201);
+  // Each question with its photo history, the photo in use still in use.
+  const { results: questions } = await c.env.DB.prepare(`select ${QUESTION_COLUMNS} from questions where quiz_id = ? order by id`)
+    .bind(id)
+    .all<QuestionRow>();
+  for (const q of questions) {
+    const copy = await c.env.DB.prepare(
+      `insert into questions
+         (answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
+          cutout_key, cutout_content_type, quiz_id)
+       select answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
+          cutout_key, cutout_content_type, ?
+       from questions where id = ? returning id`,
+    )
+      .bind(quiz!.id, q.id)
+      .first<{ id: number }>();
+    const { results: versions } = await c.env.DB.prepare(
+      `insert into question_photos
+         (question_id, photo_key, photo_content_type, face_key, face_content_type, cutout_key, cutout_content_type, eye_rect)
+       select ?, photo_key, photo_content_type, face_key, face_content_type, cutout_key, cutout_content_type, eye_rect
+       from question_photos where question_id = ? order by id returning id`,
+    )
+      .bind(copy!.id, q.id)
+      .all<{ id: number }>();
+    if (q.photo_version_id !== null) {
+      const { results: originals } = await c.env.DB.prepare("select id from question_photos where question_id = ? order by id")
+        .bind(q.id)
+        .all<{ id: number }>();
+      const inUse = versions[originals.findIndex((v) => v.id === q.photo_version_id)];
+      if (inUse) {
+        await c.env.DB.prepare("update questions set photo_version_id = ? where id = ?").bind(inUse.id, copy!.id).run();
+      }
+    }
+  }
+  return c.json({ ...quiz!, questionCount: questions.length }, 201);
 });
 
 // --- Questions ------------------------------------------------------------
@@ -183,7 +220,7 @@ admin.post("/questions", async (c) => {
   const row = await c.env.DB.prepare(
     `insert into questions (answer, choices, eye_rect, character, quiz_id) values (?, ?, ?, ?, ?) returning ${QUESTION_COLUMNS}`,
   )
-    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect, parsed.character, quiz.id)
+    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect ?? null, parsed.character, quiz.id)
     .first<QuestionRow>();
   return c.json(toQuestion(row!), 201);
 });
@@ -191,27 +228,44 @@ admin.post("/questions", async (c) => {
 admin.patch("/questions/:id", async (c) => {
   const parsed = parseQuestionBody(await c.req.json().catch(() => null));
   if ("error" in parsed) return c.json(parsed, 400);
+  const id = Number(c.req.param("id"));
+  // No eyeRect in the body: the eye box is left alone (the editor saves it
+  // with each photo of the history instead).
   const row = await c.env.DB.prepare(
-    `update questions set answer = ?, choices = ?, eye_rect = ?, character = ? where id = ? returning ${QUESTION_COLUMNS}`,
+    parsed.eyeRect === undefined
+      ? `update questions set answer = ?, choices = ?, character = ? where id = ? returning ${QUESTION_COLUMNS}`
+      : `update questions set answer = ?, choices = ?, character = ?, eye_rect = ? where id = ? returning ${QUESTION_COLUMNS}`,
   )
     .bind(
-      parsed.answer,
-      JSON.stringify(parsed.choices),
-      parsed.eyeRect,
-      parsed.character,
-      Number(c.req.param("id")),
+      ...[parsed.answer, JSON.stringify(parsed.choices), parsed.character],
+      ...(parsed.eyeRect === undefined ? [] : [parsed.eyeRect]),
+      id,
     )
     .first<QuestionRow>();
   if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
+  // The eye box belongs to the photo in use too.
+  if (parsed.eyeRect !== undefined && row.photo_version_id !== null) {
+    await c.env.DB.prepare("update question_photos set eye_rect = ? where id = ?")
+      .bind(parsed.eyeRect, row.photo_version_id)
+      .run();
+  }
   return c.json(toQuestion(row));
 });
 
 admin.delete("/questions/:id", async (c) => {
+  const id = Number(c.req.param("id"));
   const row = await c.env.DB.prepare("delete from questions where id = ? returning photo_key, face_key, cutout_key")
-    .bind(Number(c.req.param("id")))
+    .bind(id)
     .first<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
   if (!row) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
-  c.executionCtx.waitUntil(deleteUnused(c.env, [row.photo_key, row.face_key, row.cutout_key]));
+  const { results: versions } = await c.env.DB.prepare(
+    "delete from question_photos where question_id = ? returning photo_key, face_key, cutout_key",
+  )
+    .bind(id)
+    .all<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
+  c.executionCtx.waitUntil(
+    deleteUnused(c.env, [row, ...versions].flatMap((r) => [r.photo_key, r.face_key, r.cutout_key])),
+  );
   return c.body(null, 204);
 });
 
@@ -226,34 +280,120 @@ const PHOTO_COLUMNS = {
   cutout: ["cutout_key", "cutout_content_type"],
 } as const;
 
+// Uploads to the photo in use (made if the question has none yet).
 admin.put("/questions/:id/:which{face|eyes|cutout}", async (c) => {
   const id = Number(c.req.param("id"));
-  const [keyColumn, typeColumn] = PHOTO_COLUMNS[c.req.param("which") as keyof typeof PHOTO_COLUMNS];
-  const bytes = new Uint8Array(await c.req.arrayBuffer());
-  if (bytes.length === 0) return c.json({ error: "The photo is empty.", code: "photo_empty" }, 400);
-  if (bytes.length > MAX_PHOTO_BYTES) {
-    return c.json({ error: "The photo is too large.", code: "photo_too_large" }, 413);
-  }
-  const contentType = sniffImageType(bytes);
-  if (!contentType) {
-    return c.json({ error: "Use a JPEG, PNG or WebP image.", code: "photo_unsupported" }, 400);
-  }
-  const current = await c.env.DB.prepare("select photo_key, face_key, cutout_key from questions where id = ?")
+  const question = await c.env.DB.prepare("select photo_version_id, eye_rect from questions where id = ?")
     .bind(id)
-    .first<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
-  if (!current) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
+    .first<{ photo_version_id: number | null; eye_rect: string | null }>();
+  if (!question) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
+  let versionId = question.photo_version_id;
+  if (versionId === null) {
+    const version = await c.env.DB.prepare(
+      "insert into question_photos (question_id, eye_rect) values (?, ?) returning id",
+    )
+      .bind(id, question.eye_rect)
+      .first<{ id: number }>();
+    versionId = version!.id;
+  }
+  const result = await uploadToVersion(c, id, versionId, c.req.param("which") as keyof typeof PHOTO_COLUMNS);
+  if (result instanceof Response) return result;
+  return c.json(toQuestion(await useVersion(c.env, id, versionId)));
+});
 
-  const key = `eyes/${crypto.randomUUID()}`;
-  await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
-  const row = await c.env.DB.prepare(
-    `update questions set ${keyColumn} = ?, ${typeColumn} = ? where id = ? returning ${QUESTION_COLUMNS}`,
+// --- A question's photo history ------------------------------------------
+// The admin can keep several photos per question to compare them (each
+// with its own eye box). Only the one in use (questions.photo_version_id)
+// is played; its keys and eye box are copied onto the question.
+
+admin.get("/questions/:id/photos", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `select ${VERSION_COLUMNS} from question_photos where question_id = ? order by id`,
   )
-    .bind(key, contentType, id)
-    .first<QuestionRow>();
-  // Older questions share one object between the face and the eyes, and
-  // duplicated quizzes share their photos: only delete what nothing uses.
-  c.executionCtx.waitUntil(deleteUnused(c.env, [current[keyColumn]]));
-  return c.json(toQuestion(row!));
+    .bind(Number(c.req.param("id")))
+    .all<PhotoVersionRow>();
+  return c.json(results.map(toPhotoVersion));
+});
+
+// Body: {eyeRect?}. A new, empty photo of the history (not in use yet);
+// its images are uploaded right after (PUT .../photos/:versionId/face...).
+admin.post("/questions/:id/photos", async (c) => {
+  const id = Number(c.req.param("id"));
+  const eyeRect = parseEyeRectBody(await c.req.json().catch(() => null));
+  if (typeof eyeRect === "object" && eyeRect !== null) return c.json(eyeRect, 400);
+  const question = await c.env.DB.prepare("select id from questions where id = ?").bind(id).first();
+  if (!question) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
+  const count = await c.env.DB.prepare("select count(*) as n from question_photos where question_id = ?")
+    .bind(id)
+    .first<{ n: number }>();
+  if ((count?.n ?? 0) >= MAX_VERSIONS) {
+    return c.json({ error: `At most ${MAX_VERSIONS} photos per question.`, code: "too_many_photos" }, 400);
+  }
+  const row = await c.env.DB.prepare(
+    `insert into question_photos (question_id, eye_rect) values (?, ?) returning ${VERSION_COLUMNS}`,
+  )
+    .bind(id, eyeRect ?? null)
+    .first<PhotoVersionRow>();
+  return c.json(toPhotoVersion(row!), 201);
+});
+
+// Body: {eyeRect}. Moves the eye box of one photo of the history.
+admin.patch("/questions/:id/photos/:versionId", async (c) => {
+  const id = Number(c.req.param("id"));
+  const versionId = Number(c.req.param("versionId"));
+  const eyeRect = parseEyeRectBody(await c.req.json().catch(() => null));
+  if (typeof eyeRect === "object" && eyeRect !== null) return c.json(eyeRect, 400);
+  const row = await c.env.DB.prepare(
+    `update question_photos set eye_rect = ? where id = ? and question_id = ? returning ${VERSION_COLUMNS}`,
+  )
+    .bind(eyeRect ?? null, versionId, id)
+    .first<PhotoVersionRow>();
+  if (!row) return c.json({ error: "Photo not found.", code: "photo_not_found" }, 404);
+  await syncIfInUse(c.env, id, versionId);
+  return c.json(toPhotoVersion(row));
+});
+
+admin.put("/questions/:id/photos/:versionId/:which{face|eyes|cutout}", async (c) => {
+  const result = await uploadToVersion(
+    c,
+    Number(c.req.param("id")),
+    Number(c.req.param("versionId")),
+    c.req.param("which") as keyof typeof PHOTO_COLUMNS,
+  );
+  if (result instanceof Response) return result;
+  return c.json(toPhotoVersion(result));
+});
+
+// Makes this photo of the history the one played. Returns the question.
+admin.post("/questions/:id/photos/:versionId/use", async (c) => {
+  const id = Number(c.req.param("id"));
+  const versionId = Number(c.req.param("versionId"));
+  const version = await c.env.DB.prepare("select id from question_photos where id = ? and question_id = ?")
+    .bind(versionId, id)
+    .first();
+  if (!version) return c.json({ error: "Photo not found.", code: "photo_not_found" }, 404);
+  return c.json(toQuestion(await useVersion(c.env, id, versionId)));
+});
+
+// Removes an old photo from the history (never the one in use).
+admin.delete("/questions/:id/photos/:versionId", async (c) => {
+  const id = Number(c.req.param("id"));
+  const versionId = Number(c.req.param("versionId"));
+  const question = await c.env.DB.prepare("select photo_version_id from questions where id = ?")
+    .bind(id)
+    .first<{ photo_version_id: number | null }>();
+  if (!question) return c.json({ error: "Question not found.", code: "question_not_found" }, 404);
+  if (question.photo_version_id === versionId) {
+    return c.json({ error: "This photo is the one in use.", code: "photo_in_use" }, 409);
+  }
+  const row = await c.env.DB.prepare(
+    "delete from question_photos where id = ? and question_id = ? returning photo_key, face_key, cutout_key",
+  )
+    .bind(versionId, id)
+    .first<{ photo_key: string | null; face_key: string | null; cutout_key: string | null }>();
+  if (!row) return c.json({ error: "Photo not found.", code: "photo_not_found" }, 404);
+  c.executionCtx.waitUntil(deleteUnused(c.env, [row.photo_key, row.face_key, row.cutout_key]));
+  return c.body(null, 204);
 });
 
 // Starts a new game from the questions that have a photo. Returns the join code
@@ -309,6 +449,103 @@ app.route("/", admin);
 
 // --- helpers --------------------------------------------------------------
 
+/** Stores one image of a photo of the history; returns the updated row
+ * or an error response. */
+async function uploadToVersion(
+  c: Context<{ Bindings: Bindings }>,
+  questionId: number,
+  versionId: number,
+  which: keyof typeof PHOTO_COLUMNS,
+): Promise<PhotoVersionRow | Response> {
+  const [keyColumn, typeColumn] = PHOTO_COLUMNS[which];
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.length === 0) return c.json({ error: "The photo is empty.", code: "photo_empty" }, 400);
+  if (bytes.length > MAX_PHOTO_BYTES) {
+    return c.json({ error: "The photo is too large.", code: "photo_too_large" }, 413);
+  }
+  const contentType = sniffImageType(bytes);
+  if (!contentType) {
+    return c.json({ error: "Use a JPEG, PNG or WebP image.", code: "photo_unsupported" }, 400);
+  }
+  const current = await c.env.DB.prepare(`select ${VERSION_COLUMNS} from question_photos where id = ? and question_id = ?`)
+    .bind(versionId, questionId)
+    .first<PhotoVersionRow>();
+  if (!current) return c.json({ error: "Photo not found.", code: "photo_not_found" }, 404);
+
+  const key = `eyes/${crypto.randomUUID()}`;
+  await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
+  const row = await c.env.DB.prepare(
+    `update question_photos set ${keyColumn} = ?, ${typeColumn} = ? where id = ? returning ${VERSION_COLUMNS}`,
+  )
+    .bind(key, contentType, versionId)
+    .first<PhotoVersionRow>();
+  await syncIfInUse(c.env, questionId, versionId);
+  c.executionCtx.waitUntil(deleteUnused(c.env, [current[keyColumn]]));
+  return row!;
+}
+
+/** Makes a photo of the history the one played: copies it onto the question. */
+async function useVersion(env: Bindings, questionId: number, versionId: number): Promise<QuestionRow> {
+  const row = await env.DB.prepare(
+    `update questions set photo_version_id = ?1,
+       photo_key = (select photo_key from question_photos where id = ?1),
+       photo_content_type = (select photo_content_type from question_photos where id = ?1),
+       face_key = (select face_key from question_photos where id = ?1),
+       face_content_type = (select face_content_type from question_photos where id = ?1),
+       cutout_key = (select cutout_key from question_photos where id = ?1),
+       cutout_content_type = (select cutout_content_type from question_photos where id = ?1),
+       eye_rect = (select eye_rect from question_photos where id = ?1)
+     where id = ?2 returning ${QUESTION_COLUMNS}`,
+  )
+    .bind(versionId, questionId)
+    .first<QuestionRow>();
+  return row!;
+}
+
+async function syncIfInUse(env: Bindings, questionId: number, versionId: number) {
+  const q = await env.DB.prepare("select photo_version_id from questions where id = ?")
+    .bind(questionId)
+    .first<{ photo_version_id: number | null }>();
+  if (q?.photo_version_id === versionId) await useVersion(env, questionId, versionId);
+}
+
+/** Deletes R2 objects nothing points at any more (older questions share
+ * one object between the face and the eyes). */
+async function deleteUnused(env: Bindings, keys: (string | null)[]) {
+  const unused: string[] = [];
+  for (const key of new Set(keys)) {
+    if (!key) continue;
+    const used = await env.DB.prepare(
+      `select (select count(*) from questions where ?1 in (photo_key, face_key, cutout_key))
+            + (select count(*) from question_photos where ?1 in (photo_key, face_key, cutout_key)) as n`,
+    )
+      .bind(key)
+      .first<{ n: number }>();
+    if (!used?.n) unused.push(key);
+  }
+  if (unused.length) await env.PHOTOS.delete(unused);
+}
+
+function toPhotoVersion(row: PhotoVersionRow): PhotoVersion {
+  return {
+    id: row.id,
+    photoId: row.photo_key ? photoIdFromKey(row.photo_key) : null,
+    facePhotoId: row.face_key ? photoIdFromKey(row.face_key) : null,
+    cutoutPhotoId: row.cutout_key ? photoIdFromKey(row.cutout_key) : null,
+    eyeRect: parseEyeRect(row.eye_rect),
+    createdAt: row.created_at,
+  };
+}
+
+/** {eyeRect?} -> its JSON (null when missing), or an error body. */
+function parseEyeRectBody(body: unknown): string | null | { error: string; code: string } {
+  const raw = (body as { eyeRect?: unknown } | null)?.eyeRect;
+  if (raw === undefined || raw === null) return null;
+  const rect = parseEyeRect(raw);
+  if (!rect) return { error: "eyeRect must be {x, y, w, h} fractions of the photo (+ angle, -45..45).", code: "bad_eye_rect" };
+  return JSON.stringify(rect);
+}
+
 function toQuestion(row: QuestionRow): Question {
   return {
     id: row.id,
@@ -319,6 +556,7 @@ function toQuestion(row: QuestionRow): Question {
     cutoutPhotoId: row.cutout_key ? photoIdFromKey(row.cutout_key) : null,
     eyeRect: parseEyeRect(row.eye_rect),
     character: row.character,
+    photoVersionId: row.photo_version_id,
     quizId: row.quiz_id,
   };
 }
@@ -381,7 +619,7 @@ function parseChoices(raw: string): string[] {
 function parseQuestionBody(
   body: unknown,
 ):
-  | { answer: string; choices: string[]; eyeRect: string | null; character: string | null }
+  | { answer: string; choices: string[]; eyeRect: string | null | undefined; character: string | null }
   | { error: string; code: string } {
   const b = (body ?? {}) as { answer?: unknown; choices?: unknown; eyeRect?: unknown; character?: unknown };
   const answer = cleanName(b.answer);
@@ -396,7 +634,8 @@ function parseQuestionBody(
   if (choices.length > MAX_CHOICES - 1) {
     return { error: `At most ${MAX_CHOICES - 1} other names.`, code: "too_many_choices" };
   }
-  let eyeRect: string | null = null;
+  // undefined = not in the body: leave the eye box as it is.
+  let eyeRect: string | null | undefined = b.eyeRect === undefined ? undefined : null;
   if (b.eyeRect !== undefined && b.eyeRect !== null) {
     const rect = parseEyeRect(b.eyeRect);
     if (!rect) return { error: "eyeRect must be {x, y, w, h} fractions of the photo (+ angle, -45..45).", code: "bad_eye_rect" };
@@ -407,21 +646,6 @@ function parseQuestionBody(
     return { error: `character must be one of ${CHARACTERS.join(", ")}.`, code: "bad_character" };
   }
   return { answer, choices, eyeRect, character: character as string | null };
-}
-
-/** Deletes R2 objects no question points at any more. */
-async function deleteUnused(env: Bindings, keys: (string | null)[]) {
-  const unused: string[] = [];
-  for (const key of new Set(keys)) {
-    if (!key) continue;
-    const used = await env.DB.prepare(
-      "select count(*) as n from questions where ?1 in (photo_key, face_key, cutout_key)",
-    )
-      .bind(key)
-      .first<{ n: number }>();
-    if (!used?.n) unused.push(key);
-  }
-  if (unused.length) await env.PHOTOS.delete(unused);
 }
 
 function cleanQuizName(raw: unknown): string {
