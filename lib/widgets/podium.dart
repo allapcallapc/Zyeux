@@ -29,7 +29,14 @@ class _PodiumState extends State<Podium> with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200))
     ..forward();
 
-  static const _stepColors = [AppColors.gold, Color(0xFFB0BEC5), Color(0xFFC47F45)];
+  /// Gold, silver, bronze - by place, so a tie for 1st is followed by a
+  /// bronze 3rd, not a silver one.
+  static Color _stepColor(int rank) => switch (rank) {
+        1 => AppColors.gold,
+        2 => const Color(0xFFB0BEC5),
+        3 => const Color(0xFFC47F45),
+        _ => const Color(0xFF8FA3C8),
+      };
   static const _stepHeights = [1.0, 0.72, 0.52];
 
   @override
@@ -172,7 +179,8 @@ class _PodiumState extends State<Podium> with SingleTickerProviderStateMixin {
                   ),
                 ),
               if (place.names.length > 4)
-                Text('+ ${place.names.length - 4} autres', style: const TextStyle(fontSize: 18)),
+                Text('+ ${place.names.length - 4} ${place.names.length == 5 ? 'autre' : 'autres'}',
+                    style: const TextStyle(fontSize: 18)),
               Text('${place.score} points', style: const TextStyle(fontSize: 18, color: Color(0xFFC9D6EA))),
               const SizedBox(height: 6),
               Container(
@@ -181,7 +189,7 @@ class _PodiumState extends State<Podium> with SingleTickerProviderStateMixin {
                 alignment: Alignment.topCenter,
                 padding: const EdgeInsets.only(top: 8),
                 decoration: BoxDecoration(
-                  color: _stepColors[index],
+                  color: _stepColor(place.rank),
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
                 ),
                 child: Text(
