@@ -30,6 +30,8 @@ class AppColors {
       colorScheme: scheme,
       // ChristmasBackground shows through every screen.
       scaffoldBackgroundColor: Colors.transparent,
+      // Night-blue cards, a little see-through over the snowy forest.
+      cardTheme: CardThemeData(color: nightLight.withValues(alpha: 0.85)),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,

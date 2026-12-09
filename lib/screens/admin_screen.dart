@@ -299,25 +299,47 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
                   children: [
                     for (final q in questions)
                       Card(
-                        child: ListTile(
-                          leading: SizedBox(
-                            width: 48,
-                            child: q.photoId == null
-                                ? const Icon(Icons.add_a_photo)
-                                : CharacterFrame(
-                                    character: ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
-                                    shape: EyeShape.fromName(q.eyeShape),
-                                    spacing: q.eyeSpacing,
-                                    eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
-                                  ),
-                          ),
-                          title: Text(q.answer),
-                          subtitle: Text([
-                            if (q.needsCrop) '⚠ Place le cadre sur les yeux',
-                            ChristmasCharacter.fromName(q.character)?.label ?? 'Personnage au hasard',
-                            q.choices.isEmpty ? 'autres choix au hasard' : 'autres choix : ${q.choices.join(', ')}',
-                          ].join(' · ')),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
                           onTap: () => _edit(q),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            child: Row(children: [
+                              // The character's own proportions (100 x 133), so
+                              // it fits the row instead of spilling out of it.
+                              SizedBox(
+                                width: 54,
+                                height: 72,
+                                child: q.photoId == null
+                                    ? const Icon(Icons.add_a_photo)
+                                    : CharacterFrame(
+                                        character:
+                                            ChristmasCharacter.fromName(q.character) ?? ChristmasCharacter.snowman,
+                                        shape: EyeShape.fromName(q.eyeShape),
+                                        spacing: q.eyeSpacing,
+                                        eyes: EyePhoto(photoId: q.photoId!, radius: 0, fit: BoxFit.cover),
+                                      ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(q.answer, style: Theme.of(context).textTheme.titleMedium),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      if (q.needsCrop) '⚠ Place le cadre sur les yeux',
+                                      ChristmasCharacter.fromName(q.character)?.label ?? 'Personnage au hasard',
+                                      q.choices.isEmpty
+                                          ? 'autres choix au hasard'
+                                          : 'autres choix : ${q.choices.join(', ')}',
+                                    ].join(' · '),
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                                  ),
+                                ]),
+                              ),
+                              const Icon(Icons.chevron_right, color: Colors.white54),
+                            ]),
+                          ),
                         ),
                       ),
                   ],
