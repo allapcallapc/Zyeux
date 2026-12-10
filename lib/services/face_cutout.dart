@@ -75,9 +75,10 @@ FaceLandmarks fallbackLandmarks(Rect eyeRect, double angleDegrees, double aspect
 
 /// Where the eye box goes for a detected face: centered on the eyes, as
 /// tilted as they are, a bit wider than corner to corner. [size] is the
-/// photo's size in pixels; [eyeAspect] the box's width / height. Null when
-/// the eyes weren't found.
-({Rect rect, double angle})? eyeBoxFor(FaceLandmarks marks, Size size, double eyeAspect) {
+/// photo's size in pixels; [eyeAspect] the box's width / height. Also the
+/// distance between the eyes' centers as a fraction of the box's width
+/// ("Deux ronds" spacing). Null when the eyes weren't found.
+({Rect rect, double angle, double spacing})? eyeBoxFor(FaceLandmarks marks, Size size, double eyeAspect) {
   final corners = marks.eyeCorners;
   if (corners == null || corners.length < 4) return null;
   Offset px(Offset p) => Offset(p.dx * size.width, p.dy * size.height);
@@ -87,7 +88,10 @@ FaceLandmarks fallbackLandmarks(Rect eyeRect, double angleDegrees, double aspect
   final width = across.distance * 1.45;
   final height = width / eyeAspect;
   final angle = math.atan2(across.dy, across.dx) * 180 / math.pi;
+  final leftEye = (px(corners[0]) + px(corners[1])) / 2;
+  final rightEye = (px(corners[2]) + px(corners[3])) / 2;
   return (
+    spacing: (rightEye - leftEye).distance / width,
     rect: Rect.fromCenter(
       center: Offset(center.dx / size.width, center.dy / size.height),
       width: width / size.width,

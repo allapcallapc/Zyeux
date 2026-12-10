@@ -59,7 +59,8 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   MemoryImage? _faceImage;
   Rect? _eyeRect;
   late double _eyeAngle = widget.question?.eyeAngle ?? 0;
-  late EyeShape _eyeShape = EyeShape.fromName(widget.question?.eyeShape);
+  late EyeShape _eyeShape =
+      widget.question == null ? EyeShape.circles : EyeShape.fromName(widget.question?.eyeShape);
   late double _eyeSpacing = widget.question?.eyeSpacing ?? kDefaultEyeSpacing;
   late ChristmasCharacter? _character = ChristmasCharacter.fromName(widget.question?.character);
 
@@ -160,6 +161,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       if (box != null) {
         _eyeRect = box.rect;
         _eyeAngle = box.angle;
+        _eyeSpacing = box.spacing.clamp(kMinEyeSpacing, kMaxEyeSpacing);
         _cropChanged = true;
       }
       _autoEyes = false;
@@ -222,6 +224,9 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
         _eyeRect = EyeCropper.initial(_faceSize!);
         _autoEyes = true;
         _eyeAngle = 0;
+        // Two round eyes by default: they read better through the
+        // characters than the oval.
+        _eyeShape = EyeShape.circles;
         _faceChanged = true;
         _cropChanged = true;
       });
@@ -441,6 +446,12 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
           onSelectionChanged: (selected) => setState(() {
             _eyeShape = selected.first;
             _cropChanged = true;
+            // Space the circles like the eyes the detector found.
+            final marks = _marks;
+            final box = marks == null ? null : eyeBoxFor(marks, _faceSize!, kEyeAspect);
+            if (_eyeShape == EyeShape.circles && box != null && _eyeRect != null) {
+              _eyeSpacing = (box.spacing * box.rect.width / _eyeRect!.width).clamp(kMinEyeSpacing, kMaxEyeSpacing);
+            }
           }),
         ),
       ),
