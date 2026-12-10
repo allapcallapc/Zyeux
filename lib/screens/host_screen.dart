@@ -89,20 +89,22 @@ class _HostScreenState extends State<HostScreen> {
                   padding: EdgeInsets.all(MediaQuery.sizeOf(context).height < 500 ? 12 : 32),
                   child: view == null
                       ? const Center(child: CircularProgressIndicator())
-                      : Stack(children: [
-                          Positioned.fill(child: _body(view)),
-                          // Latecomers can scan in at any time.
-                          if (view.phase != Phase.lobby && view.phase != Phase.podium)
-                            Positioned(left: 0, bottom: 0, child: _JoinCorner(code: view.code)),
+                      // The screen above, a bar of its own below: the QR code
+                      // and the buttons never cover anything.
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Expanded(child: _body(view)),
+                          const SizedBox(height: 8),
+                          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            // Latecomers can scan in at any time.
+                            if (view.phase != Phase.lobby && view.phase != Phase.podium)
+                              _JoinCorner(code: view.code, small: MediaQuery.sizeOf(context).height < 500),
+                            const Spacer(),
+                            if (Fullscreen.supported) ...[const _FullscreenButton(), const SizedBox(width: 8)],
+                            _mainButton(context, view),
+                          ]),
                         ]),
                 ),
               ),
-              floatingActionButton: view == null
-                  ? null
-                  : Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (Fullscreen.supported) ...[const _FullscreenButton(), const SizedBox(width: 8)],
-                      _mainButton(context, view),
-                    ]),
             );
           },
         ),
@@ -195,9 +197,11 @@ String _joinUrl(String code) => '${Uri.base.origin}${Uri.base.path}#/join/$code'
 /// A small QR code and the game code in a corner of the TV during the
 /// game, for guests who arrive late.
 class _JoinCorner extends StatelessWidget {
-  const _JoinCorner({required this.code});
+  const _JoinCorner({required this.code, this.small = false});
 
   final String code;
+  /// A short screen (a phone held sideways): every pixel of height counts.
+  final bool small;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +209,7 @@ class _JoinCorner extends StatelessWidget {
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        QrImageView(data: _joinUrl(code), size: 72, padding: EdgeInsets.zero),
+        QrImageView(data: _joinUrl(code), size: small ? 52 : 72, padding: EdgeInsets.zero),
         const SizedBox(height: 2),
         Text(code,
             style: const TextStyle(color: AppColors.night, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 2)),
@@ -330,9 +334,7 @@ class _Question extends StatelessWidget {
             const SizedBox(width: 32),
             Expanded(
               flex: 4,
-              // Room at the bottom for the "Next" button, which floats over
-              // this corner.
-              child: Padding(padding: const EdgeInsets.only(bottom: 72), child: answers),
+              child: answers,
             ),
           ]),
         ),
