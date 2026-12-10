@@ -73,6 +73,14 @@ FaceLandmarks fallbackLandmarks(Rect eyeRect, double angleDegrees, double aspect
   );
 }
 
+/// [r] (fractions of the photo) moved, and shrunk if needed, to stay inside
+/// the photo: the server refuses a box that sticks out (an eye at the very
+/// edge of a cropped photo).
+Rect _inside(Rect r) {
+  final w = math.min(r.width, 1.0), h = math.min(r.height, 1.0);
+  return Rect.fromLTWH(r.left.clamp(0.0, 1.0 - w), r.top.clamp(0.0, 1.0 - h), w, h);
+}
+
 /// Where the eye box goes for a detected face: centered on the eyes, as
 /// tilted as they are, a bit wider than corner to corner. [size] is the
 /// photo's size in pixels; [eyeAspect] the box's width / height. Also the
@@ -92,11 +100,11 @@ FaceLandmarks fallbackLandmarks(Rect eyeRect, double angleDegrees, double aspect
   final rightEye = (px(corners[2]) + px(corners[3])) / 2;
   return (
     spacing: (rightEye - leftEye).distance / width,
-    rect: Rect.fromCenter(
+    rect: _inside(Rect.fromCenter(
       center: Offset(center.dx / size.width, center.dy / size.height),
       width: width / size.width,
       height: height / size.height,
-    ),
+    )),
     angle: angle.clamp(-30.0, 30.0),
   );
 }
