@@ -21,6 +21,7 @@ class RevealingCharacter extends StatefulWidget {
     this.shape = EyeShape.pill,
     this.spacing = kDefaultEyeSpacing,
     this.nameSize = 48,
+    this.showName = true,
   });
 
   final ChristmasCharacter character;
@@ -32,6 +33,9 @@ class RevealingCharacter extends StatefulWidget {
   final double spacing;
   final String name;
   final double nameSize;
+  /// False on the TV: the right answer is already highlighted among the
+  /// choices, so the character gets the whole height.
+  final bool showName;
 
   @override
   State<RevealingCharacter> createState() => _RevealingCharacterState();
@@ -95,6 +99,7 @@ class _RevealingCharacterState extends State<RevealingCharacter> with SingleTick
               ),
             ]),
           ),
+          if (widget.showName) ...[
           SizedBox(height: widget.nameSize * 0.2),
           Transform.scale(
             scale: name,
@@ -110,6 +115,7 @@ class _RevealingCharacterState extends State<RevealingCharacter> with SingleTick
               ),
             ),
           ),
+          ],
         ]);
       },
     );

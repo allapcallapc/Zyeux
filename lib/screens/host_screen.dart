@@ -91,20 +91,16 @@ class _HostScreenState extends State<HostScreen> {
                       ? const Center(child: CircularProgressIndicator())
                       // The screen above, a bar of its own below: the QR code
                       // and the buttons never cover anything.
-                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Expanded(child: _body(view)),
-                          const SizedBox(height: 8),
-                          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                            // Latecomers can scan in at any time.
-                            if (view.phase != Phase.lobby && view.phase != Phase.podium)
-                              _JoinCorner(code: view.code, small: MediaQuery.sizeOf(context).height < 500),
-                            const Spacer(),
-                            if (Fullscreen.supported) ...[const _FullscreenButton(), const SizedBox(width: 8)],
-                            _mainButton(context, view),
-                          ]),
-                        ]),
+                      : _body(view),
                 ),
               ),
+              // Floats in the bottom-right corner; the screens leave it room.
+              floatingActionButton: view == null
+                  ? null
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (Fullscreen.supported) ...[const _FullscreenButton(), const SizedBox(width: 8)],
+                      _mainButton(context, view),
+                    ]),
             );
           },
         ),
@@ -138,9 +134,13 @@ class _HostScreenState extends State<HostScreen> {
     final question = view.question;
     return switch (view.phase) {
       Phase.lobby => _Lobby(view: view),
-      Phase.howto => const _HowTo(),
+      // Bottom room for the floating buttons.
+      Phase.howto => const Padding(padding: EdgeInsets.only(bottom: 64), child: _HowTo()),
       Phase.question || Phase.reveal when question != null => _Question(view: view, question: question),
-      Phase.leaderboard => Center(child: SizedBox(width: 700, child: LeaderboardList(players: view.players))),
+      Phase.leaderboard => Padding(
+          padding: const EdgeInsets.only(bottom: 64),
+          child: Center(child: SizedBox(width: 700, child: LeaderboardList(players: view.players))),
+        ),
       Phase.podium => Podium(players: view.players),
       _ => const SizedBox.shrink(),
     };
@@ -197,22 +197,24 @@ String _joinUrl(String code) => '${Uri.base.origin}${Uri.base.path}#/join/$code'
 /// A small QR code and the game code in a corner of the TV during the
 /// game, for guests who arrive late.
 class _JoinCorner extends StatelessWidget {
-  const _JoinCorner({required this.code, this.small = false});
+  const _JoinCorner({required this.code, required this.size});
 
   final String code;
-  /// A short screen (a phone held sideways): every pixel of height counts.
-  final bool small;
+  /// Height of the QR code: as tall as the timer next to it.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
+    // QR code and game code side by side: as flat as the header line.
     return Container(
-      padding: const EdgeInsets.all(5),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        QrImageView(data: _joinUrl(code), size: small ? 52 : 72, padding: EdgeInsets.zero),
-        const SizedBox(height: 2),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        QrImageView(data: _joinUrl(code), size: size - 8, padding: EdgeInsets.zero),
+        const SizedBox(width: 6),
         Text(code,
-            style: const TextStyle(color: AppColors.night, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 2)),
+            style: const TextStyle(color: AppColors.night, fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        const SizedBox(width: 4),
       ]),
     );
   }
@@ -231,6 +233,8 @@ class _Question extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final revealing = view.phase == Phase.reveal;
+    // The header line's height (timer, QR code): less on a short screen.
+    final header = MediaQuery.sizeOf(context).height < 500 ? 52.0 : 72.0;
     final character = CharacterFrame(
       character: question.character,
       shape: question.eyeShape,
@@ -252,7 +256,7 @@ class _Question extends StatelessWidget {
                 cutoutPhotoId: view.cutoutPhotoId,
             faceBox: view.faceBox,
             name: question.choices[view.correctIndex ?? 0],
-            nameSize: 56,
+            showName: false,
           )
         : Center(child: character);
     final tiles = [
@@ -321,10 +325,13 @@ class _Question extends StatelessWidget {
           ] else
             Text('Question ${question.number}/${question.count}', style: const TextStyle(fontSize: 28)),
           const Spacer(),
+          if (!revealing && view.players.isNotEmpty)
+            Text('${view.answeredCount}/${view.players.length} réponses  ', style: const TextStyle(fontSize: 24)),
+          // Latecomers can scan in at any time.
+          _JoinCorner(code: view.code, size: header),
           if (!revealing) ...[
-            if (view.players.isNotEmpty)
-              Text('${view.answeredCount}/${view.players.length} réponses  ', style: const TextStyle(fontSize: 24)),
-            Countdown(endsAt: question.endsAt, size: MediaQuery.sizeOf(context).height < 500 ? 52 : 72),
+            const SizedBox(width: 16),
+            Countdown(endsAt: question.endsAt, size: header),
           ],
         ]),
         const SizedBox(height: 16),
@@ -334,7 +341,8 @@ class _Question extends StatelessWidget {
             const SizedBox(width: 32),
             Expanded(
               flex: 4,
-              child: answers,
+              // Room at the bottom for the floating buttons.
+              child: Padding(padding: const EdgeInsets.only(bottom: 72), child: answers),
             ),
           ]),
         ),
