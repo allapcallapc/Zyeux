@@ -94,13 +94,23 @@ class _HostScreenState extends State<HostScreen> {
                           // Latecomers can scan in at any time.
                           if (view.phase != Phase.lobby && view.phase != Phase.podium)
                             Positioned(left: 0, bottom: 0, child: _JoinCorner(code: view.code)),
-                          if (Fullscreen.supported) const Positioned(right: 0, top: 0, child: _FullscreenButton()),
                         ]),
                 ),
               ),
               floatingActionButton: view == null
                   ? null
-                  : view.phase == Phase.podium
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (Fullscreen.supported) ...[const _FullscreenButton(), const SizedBox(width: 8)],
+                      _mainButton(context, view),
+                    ]),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _mainButton(BuildContext context, HostView view) => view.phase == Phase.podium
                   // The game is over: back to the questions, to start another.
                   ? FloatingActionButton.extended(
                       onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/admin', (_) => false),
@@ -111,13 +121,7 @@ class _HostScreenState extends State<HostScreen> {
                       onPressed: _next,
                       icon: const Icon(Icons.arrow_forward),
                       label: Text(_nextLabel(view)),
-                    ),
-            );
-          },
-        ),
-      ),
-    );
-  }
+                    );
 
   String _nextLabel(HostView view) => switch (view.phase) {
         Phase.lobby => 'Commencer',
@@ -243,31 +247,39 @@ class _Question extends StatelessWidget {
             nameSize: 56,
           )
         : Center(child: character);
-    final answers = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, name) in question.choices.indexed) ...[
-          SizedBox(
-            height: 84,
-            child: AnswerTile(
-              index: i,
-              label: name,
-              state: !revealing
-                  ? AnswerTileState.normal
-                  : i == view.correctIndex
-                      ? AnswerTileState.correct
-                      : AnswerTileState.wrong,
-              trailing: revealing
-                  ? Text('${view.counts?[i] ?? 0}',
-                      style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold))
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 14),
+    final tiles = [
+      for (final (i, name) in question.choices.indexed)
+        AnswerTile(
+          index: i,
+          label: name,
+          state: !revealing
+              ? AnswerTileState.normal
+              : i == view.correctIndex
+                  ? AnswerTileState.correct
+                  : AnswerTileState.wrong,
+          trailing: revealing
+              ? Text('${view.counts?[i] ?? 0}',
+                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold))
+              : null,
+        ),
+    ];
+    // All the answers always fit: tiles shrink on a short screen (a phone
+    // held sideways and mirrored to a TV), up to 84 high on a real TV.
+    final answers = LayoutBuilder(builder: (context, box) {
+      final n = tiles.length;
+      final gap = (box.maxHeight * 0.03).clamp(6.0, 14.0);
+      final tile = ((box.maxHeight - gap * (n - 1)) / n).clamp(40.0, 84.0);
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, t) in tiles.indexed) ...[
+            if (i > 0) SizedBox(height: gap),
+            SizedBox(height: tile, child: t),
+          ],
         ],
-      ],
-    );
+      );
+    });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -277,7 +289,7 @@ class _Question extends StatelessWidget {
           if (!revealing) ...[
             if (view.players.isNotEmpty)
               Text('${view.answeredCount}/${view.players.length} réponses  ', style: const TextStyle(fontSize: 24)),
-            Countdown(endsAt: question.endsAt, size: 72),
+            Countdown(endsAt: question.endsAt, size: MediaQuery.sizeOf(context).height < 500 ? 52 : 72),
           ],
         ]),
         const SizedBox(height: 16),
@@ -285,7 +297,12 @@ class _Question extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(flex: 6, child: picture),
             const SizedBox(width: 32),
-            Expanded(flex: 4, child: SingleChildScrollView(child: answers)),
+            Expanded(
+              flex: 4,
+              // Room at the bottom for the "Next" button, which floats over
+              // this corner.
+              child: Padding(padding: const EdgeInsets.only(bottom: 72), child: answers),
+            ),
           ]),
         ),
         const SizedBox(height: 72), // room for the Next button
@@ -329,10 +346,9 @@ class _FullscreenButtonState extends State<_FullscreenButton> {
   @override
   Widget build(BuildContext context) {
     final on = Fullscreen.active;
-    return IconButton(
+    return IconButton.filledTonal(
       tooltip: on ? 'Quitter le plein écran' : 'Plein écran',
       icon: Icon(on ? Icons.fullscreen_exit : Icons.fullscreen),
-      color: Colors.white70,
       onPressed: Fullscreen.toggle,
     );
   }
