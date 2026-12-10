@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/game_views.dart';
 import '../services/admin_auth.dart';
+import '../services/fullscreen.dart';
 import '../services/game_socket.dart';
 import '../theme/app_colors.dart';
 import '../widgets/answer_tile.dart';
@@ -84,7 +85,8 @@ class _HostScreenState extends State<HostScreen> {
             return Scaffold(
               body: SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(32),
+                  // A phone held sideways (mirrored to a TV) is short: less margin.
+                  padding: EdgeInsets.all(MediaQuery.sizeOf(context).height < 500 ? 12 : 32),
                   child: view == null
                       ? const Center(child: CircularProgressIndicator())
                       : Stack(children: [
@@ -92,6 +94,7 @@ class _HostScreenState extends State<HostScreen> {
                           // Latecomers can scan in at any time.
                           if (view.phase != Phase.lobby && view.phase != Phase.podium)
                             Positioned(left: 0, bottom: 0, child: _JoinCorner(code: view.code)),
+                          if (Fullscreen.supported) const Positioned(right: 0, top: 0, child: _FullscreenButton()),
                         ]),
                 ),
               ),
@@ -296,3 +299,41 @@ String _hostErrorText(Object? code, Object? fallback) => switch (code) {
       'no_players' => 'Il faut au moins un joueur pour commencer.',
       _ => '${fallback ?? 'Erreur'}',
     };
+
+/// Full screen on/off, in the top corner (also the way to hide the phone's
+/// bars when it is mirrored to a TV).
+class _FullscreenButton extends StatefulWidget {
+  const _FullscreenButton();
+
+  @override
+  State<_FullscreenButton> createState() => _FullscreenButtonState();
+}
+
+class _FullscreenButtonState extends State<_FullscreenButton> {
+  late final void Function() _stop;
+
+  @override
+  void initState() {
+    super.initState();
+    _stop = Fullscreen.listen(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = Fullscreen.active;
+    return IconButton(
+      tooltip: on ? 'Quitter le plein écran' : 'Plein écran',
+      icon: Icon(on ? Icons.fullscreen_exit : Icons.fullscreen),
+      color: Colors.white70,
+      onPressed: Fullscreen.toggle,
+    );
+  }
+}
