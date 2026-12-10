@@ -179,8 +179,10 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       widget.question?.cutoutPhotoId == null ||
       // Cut-outs from before the nose/lip were recorded.
       widget.question?.noseAt == null ||
-      // The oval fallback follows the eye box.
-      (_marks == null && _cropChanged);
+      // The eye box moved: the oval fallback follows it, and an older
+      // cut-out may have been that oval (made where no face was found, e.g.
+      // on a phone) even though a face is found now.
+      _cropChanged;
 
   Future<void> _makePreview() async {
     final face = _face;
