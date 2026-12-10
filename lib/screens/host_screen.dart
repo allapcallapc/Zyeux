@@ -263,19 +263,41 @@ class _Question extends StatelessWidget {
               : null,
         ),
     ];
-    // All the answers always fit: tiles shrink on a short screen (a phone
-    // held sideways and mirrored to a TV), up to 84 high on a real TV.
+    // All the answers always fit: a column of tiles up to 84 high on a TV;
+    // on a short screen (a phone held sideways, mirrored to a TV) a 2x2 grid,
+    // so each tile stays tall enough for its name.
     final answers = LayoutBuilder(builder: (context, box) {
       final n = tiles.length;
       final gap = (box.maxHeight * 0.03).clamp(6.0, 14.0);
-      final tile = ((box.maxHeight - gap * (n - 1)) / n).clamp(40.0, 84.0);
+      final columnTile = (box.maxHeight - gap * (n - 1)) / n;
+      if (columnTile >= 64 || n < 3) {
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, t) in tiles.indexed) ...[
+              if (i > 0) SizedBox(height: gap),
+              SizedBox(height: columnTile.clamp(48.0, 84.0), child: t),
+            ],
+          ],
+        );
+      }
+      final rows = (n / 2).ceil();
+      final tile = ((box.maxHeight - gap * (rows - 1)) / rows).clamp(48.0, 120.0);
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (i, t) in tiles.indexed) ...[
-            if (i > 0) SizedBox(height: gap),
-            SizedBox(height: tile, child: t),
+          for (var r = 0; r < rows; r++) ...[
+            if (r > 0) SizedBox(height: gap),
+            SizedBox(
+              height: tile,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: tiles[r * 2]),
+                SizedBox(width: gap),
+                Expanded(child: r * 2 + 1 < n ? tiles[r * 2 + 1] : const SizedBox.shrink()),
+              ]),
+            ),
           ],
         ],
       );

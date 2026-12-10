@@ -33,7 +33,7 @@ class AnswerTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
                 // The right answer at the reveal: a white badge with a check
@@ -47,10 +47,16 @@ class AnswerTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 14),
                 ],
+                // A long name in a narrow tile shrinks rather than being cut.
                 Expanded(
-                  child: Text(
-                    label,
-                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
                 if (trailing != null) ...[const SizedBox(width: 16), trailing!],
