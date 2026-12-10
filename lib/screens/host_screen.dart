@@ -125,7 +125,9 @@ class _HostScreenState extends State<HostScreen> {
 
   String _nextLabel(HostView view) => switch (view.phase) {
         Phase.lobby => 'Commencer',
+        Phase.howto => 'Essayer',
         Phase.question => 'Passer',
+        Phase.reveal when view.question?.practice ?? false => "C'est parti!",
         Phase.reveal => view.question?.number == view.questionCount ? 'Podium' : 'Classement',
         _ => 'Question suivante',
       };
@@ -134,6 +136,7 @@ class _HostScreenState extends State<HostScreen> {
     final question = view.question;
     return switch (view.phase) {
       Phase.lobby => _Lobby(view: view),
+      Phase.howto => const _HowTo(),
       Phase.question || Phase.reveal when question != null => _Question(view: view, question: question),
       Phase.leaderboard => Center(child: SizedBox(width: 700, child: LeaderboardList(players: view.players))),
       Phase.podium => Podium(players: view.players),
@@ -236,7 +239,8 @@ class _Question extends StatelessWidget {
         // The big moment: the person appears in the character, then the name.
         ? RevealingCharacter(
             key: ValueKey('reveal-${question.number}'),
-            character: question.character,
+            // The practice: the drawn eyes turn out to be Santa's.
+            character: question.practice ? ChristmasCharacter.santa : question.character,
             shape: question.eyeShape,
             spacing: question.eyeSpacing,
             eyesPhotoId: question.photoId,
@@ -306,7 +310,12 @@ class _Question extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Text('Question ${question.number}/${question.count}', style: const TextStyle(fontSize: 28)),
+          if (question.practice) ...[
+            const Text("Question d'essai", style: TextStyle(fontSize: 28)),
+            const SizedBox(width: 16),
+            const Chip(label: Text('Ne compte pas')),
+          ] else
+            Text('Question ${question.number}/${question.count}', style: const TextStyle(fontSize: 28)),
           const Spacer(),
           if (!revealing) ...[
             if (view.players.isNotEmpty)
@@ -374,4 +383,42 @@ class _FullscreenButtonState extends State<_FullscreenButton> {
       onPressed: Fullscreen.toggle,
     );
   }
+}
+
+/// "How to play", before the practice question: three big steps, readable
+/// from the couch (scaled down to fit a short screen).
+class _HowTo extends StatelessWidget {
+  const _HowTo();
+
+  static const _steps = [
+    ('👀', 'Regarde les yeux\nsur la télé'),
+    ('📱', 'Choisis le nom\nsur ton téléphone'),
+    ('⚡', 'Plus tu es rapide,\nplus tu as de points'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Comment jouer', style: TextStyle(fontSize: 56, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 48),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final (i, (emoji, text)) in _steps.indexed) ...[
+                if (i > 0) const SizedBox(width: 56),
+                SizedBox(
+                  width: 320,
+                  child: Column(children: [
+                    Text(emoji, style: const TextStyle(fontSize: 96)),
+                    const SizedBox(height: 16),
+                    Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 30, height: 1.3)),
+                  ]),
+                ),
+              ],
+            ]),
+            const SizedBox(height: 48),
+            const Text("On commence par une question d'essai.", style: TextStyle(fontSize: 26, color: Colors.white70)),
+          ]),
+        ),
+      );
 }

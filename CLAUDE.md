@@ -90,7 +90,12 @@ GitHub Pages. See `lib/main.dart` for the route list.
 
 ## Game flow
 
-`lobby -> question -> reveal -> leaderboard -> question ... -> reveal -> podium`
+`lobby -> howto -> question (practice) -> reveal -> question -> reveal -> leaderboard -> question ... -> reveal -> podium`
+
+The tutorial (on by default, `tutorial: false` in `POST /games` turns it
+off): a "how to play" slide, then a built-in practice question - Santa's
+eyes drawn in code (`lib/widgets/practice_eyes.dart`, photoId `practice`)
+peeking through the penguin, 30 s, scored for nobody - then question 1.
 
 The host has one button ("Next", or the space bar), and can start with no
 players at all (the game then runs on the TV on its timer; phones can join

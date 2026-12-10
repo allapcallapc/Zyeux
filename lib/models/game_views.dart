@@ -4,7 +4,7 @@ import '../widgets/characters.dart';
 // server sends a full snapshot after every change, so screens just rebuild
 // from the latest one - no client-side game logic.
 
-enum Phase { lobby, question, reveal, leaderboard, podium }
+enum Phase { lobby, howto, question, reveal, leaderboard, podium }
 
 Phase _phase(Object? raw) =>
     Phase.values.firstWhere((p) => p.name == raw, orElse: () => Phase.lobby);
@@ -12,6 +12,7 @@ Phase _phase(Object? raw) =>
 class QuestionView {
   QuestionView.fromJson(Map<String, dynamic> json, this.receivedAt)
       : number = json['number'] as int,
+        practice = json['practice'] as bool? ?? false,
         count = json['count'] as int,
         photoId = json['photoId'] as String,
         character = ChristmasCharacter.fromName(json['character'] as String?) ?? ChristmasCharacter.snowman,
@@ -20,7 +21,10 @@ class QuestionView {
         choices = (json['choices'] as List).cast<String>(),
         remainingMs = json['remainingMs'] as int;
 
+  /// 0 for the practice question.
   final int number;
+  /// The built-in practice question (drawn eyes, scores nothing).
+  final bool practice;
   final int count;
   /// The eyes (cropped).
   final String photoId;

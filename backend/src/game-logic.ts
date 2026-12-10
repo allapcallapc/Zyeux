@@ -4,7 +4,9 @@
 // the GameState from storage, calls these functions, saves, and broadcasts
 // the per-role views built by hostView()/playerView().
 
-export type Phase = "lobby" | "question" | "reveal" | "leaderboard" | "podium";
+/** "howto": the "how to play" slide; then a practice question (phases
+ * question and reveal with GameState.practicing) before question 1. */
+export type Phase = "lobby" | "howto" | "question" | "reveal" | "leaderboard" | "podium";
 
 /** A question as the admin defined it (see migrations/0002_questions.sql). */
 /** The Christmas characters the eyes can peek through. Drawn by the app
@@ -81,6 +83,8 @@ export interface Answer {
 
 export interface GameSettings {
   questionSeconds: number;
+  /** The "how to play" slide and the practice question before question 1. */
+  tutorial: boolean;
 }
 
 export interface GameState {
@@ -90,8 +94,13 @@ export interface GameState {
   settings: GameSettings;
   questions: Question[];
   phase: Phase;
-  /** -1 while in the lobby. */
+  /** -1 while in the lobby (and the tutorial). */
   questionIndex: number;
+  /** The built-in practice question (see PRACTICE_*), when the game has
+   * the tutorial. Optional: games stored before it existed lack it. */
+  practice?: Question | null;
+  /** True while the practice question is on (phases question/reveal). */
+  practicing?: boolean;
   questionStartedAt: number | null;
   questionEndsAt: number | null;
   players: Record<string, Player>;
@@ -106,6 +115,28 @@ export const DEFAULT_CHOICES = 4;
 /** Four colored answer buttons, Kahoot-style. */
 export const MAX_CHOICES = 4;
 export const DEFAULT_QUESTION_SECONDS = 20;
+
+/** The practice question: drawn eyes (the app draws them for this photoId,
+ * lib/widgets/practice_eyes.dart), peeking through the penguin. Not scored. */
+export const PRACTICE_PHOTO_ID = "practice";
+export const PRACTICE_ANSWER = "Le Père Noël";
+export const PRACTICE_CHOICES = [PRACTICE_ANSWER, "La Mère Noël", "Un lutin", "Un renne"];
+export const PRACTICE_SECONDS = 30;
+
+export function practiceQuestion(random: () => number = Math.random): Question {
+  const choices = shuffle(PRACTICE_CHOICES, random);
+  return {
+    photoId: PRACTICE_PHOTO_ID,
+    facePhotoId: null,
+    cutoutPhotoId: null,
+    character: "penguin",
+    eyeShape: "circles",
+    eyeSpacing: 0.5,
+    eyeBox: null,
+    choices,
+    correctIndex: choices.indexOf(PRACTICE_ANSWER),
+  };
+}
 
 export class GameError extends Error {
   readonly code: string;
@@ -209,6 +240,7 @@ export function newGame(args: {
   questions: Question[];
   settings?: Partial<GameSettings>;
   now: number;
+  random?: () => number;
 }): GameState {
   return {
     code: args.code,
@@ -216,10 +248,13 @@ export function newGame(args: {
     createdAt: args.now,
     settings: {
       questionSeconds: args.settings?.questionSeconds ?? DEFAULT_QUESTION_SECONDS,
+      tutorial: args.settings?.tutorial ?? true,
     },
     questions: args.questions,
     phase: "lobby",
     questionIndex: -1,
+    practice: (args.settings?.tutorial ?? true) ? practiceQuestion(args.random) : null,
+    practicing: false,
     questionStartedAt: null,
     questionEndsAt: null,
     players: {},
@@ -269,10 +304,25 @@ export function isLastQuestion(state: GameState): boolean {
   return state.questionIndex >= state.questions.length - 1;
 }
 
+/** The question on screen: the practice one while practicing. */
+export function currentQuestion(state: GameState): Question | undefined {
+  return state.practicing ? (state.practice ?? undefined) : state.questions[state.questionIndex];
+}
+
+function secondsFor(state: GameState): number {
+  return state.practicing ? PRACTICE_SECONDS : state.settings.questionSeconds;
+}
+
 /** The host's single "Next" button: moves the game one step forward. */
 export function advance(state: GameState, now: number): void {
   switch (state.phase) {
     case "lobby":
+      if (state.practice) state.phase = "howto";
+      else startQuestion(state, now);
+      return;
+    case "howto":
+      startPractice(state, now);
+      return;
     case "leaderboard":
       startQuestion(state, now);
       return;
@@ -280,11 +330,31 @@ export function advance(state: GameState, now: number): void {
       closeQuestion(state);
       return;
     case "reveal":
+      // After the practice: straight to the real question 1 (nothing to rank).
+      if (state.practicing) {
+        state.practicing = false;
+        startQuestion(state, now);
+        return;
+      }
       state.phase = isLastQuestion(state) ? "podium" : "leaderboard";
       return;
     case "podium":
       return;
   }
+}
+
+/** The practice question: played like a real one, scored for nobody. */
+export function startPractice(state: GameState, now: number): void {
+  if (!state.practice) return startQuestion(state, now);
+  state.practicing = true;
+  openQuestion(state, now);
+}
+
+function openQuestion(state: GameState, now: number): void {
+  state.phase = "question";
+  state.answers = {};
+  state.questionStartedAt = now;
+  state.questionEndsAt = now + secondsFor(state) * 1000;
 }
 
 export function startQuestion(state: GameState, now: number): void {
@@ -294,11 +364,9 @@ export function startQuestion(state: GameState, now: number): void {
     state.phase = "podium";
     return;
   }
+  state.practicing = false;
   state.questionIndex += 1;
-  state.phase = "question";
-  state.answers = {};
-  state.questionStartedAt = now;
-  state.questionEndsAt = now + state.settings.questionSeconds * 1000;
+  openQuestion(state, now);
 }
 
 export function submitAnswer(
@@ -312,7 +380,7 @@ export function submitAnswer(
   }
   if (!state.players[playerId]) throw new GameError("Unknown player.", "unknown_player");
   if (state.answers[playerId]) throw new GameError("You already answered.", "already_answered");
-  const question = state.questions[state.questionIndex];
+  const question = currentQuestion(state)!;
   if (
     typeof choice !== "number" ||
     !Number.isInteger(choice) ||
@@ -321,7 +389,7 @@ export function submitAnswer(
   ) {
     throw new GameError("Invalid choice.", "invalid_choice");
   }
-  const limitMs = state.settings.questionSeconds * 1000;
+  const limitMs = secondsFor(state) * 1000;
   const elapsed = now - state.questionStartedAt;
   // A small grace period covers network latency at the buzzer.
   if (elapsed > limitMs + 500) throw new GameError("Too late!", "too_late");
@@ -342,6 +410,13 @@ export function everyoneAnswered(state: GameState, connectedIds: ReadonlySet<str
  * leaderboard never spoils who got it right while others are answering. */
 export function closeQuestion(state: GameState): void {
   if (state.phase !== "question") return;
+  // The practice counts for nothing: each player still sees how they did
+  // (their Answer), but scores and streaks don't move.
+  if (state.practicing) {
+    state.phase = "reveal";
+    state.questionEndsAt = null;
+    return;
+  }
   for (const player of Object.values(state.players)) {
     const answer = state.answers[player.id];
     player.lastPoints = answer?.points ?? 0;
@@ -363,7 +438,9 @@ export function ranking(state: GameState): Player[] {
 // a diff), so a reconnecting client is up to date from its first message.
 
 interface QuestionView {
+  /** 0 for the practice question. */
   number: number;
+  practice: boolean;
   count: number;
   photoId: string;
   character: Character;
@@ -374,7 +451,7 @@ interface QuestionView {
 }
 
 export function hostView(state: GameState, now: number, connectedIds: ReadonlySet<string>) {
-  const question = state.questions[state.questionIndex];
+  const question = currentQuestion(state);
   const answers = Object.values(state.answers);
   return {
     role: "host" as const,
@@ -405,7 +482,7 @@ export function hostView(state: GameState, now: number, connectedIds: ReadonlySe
 
 export function playerView(state: GameState, playerId: string, now: number) {
   const player = state.players[playerId];
-  const question = state.questions[state.questionIndex];
+  const question = currentQuestion(state);
   const answer = state.answers[playerId] ?? null;
   // Ties share a place: 1st, 2nd, 2nd, 4th...
   const rank = 1 + Object.values(state.players).filter((p) => p.score > player.score).length;
@@ -433,7 +510,8 @@ export function playerView(state: GameState, playerId: string, now: number) {
 
 function questionView(state: GameState, question: Question, now: number): QuestionView {
   return {
-    number: state.questionIndex + 1,
+    number: state.practicing ? 0 : state.questionIndex + 1,
+    practice: state.practicing === true,
     count: state.questions.length,
     photoId: question.photoId,
     character: question.character,

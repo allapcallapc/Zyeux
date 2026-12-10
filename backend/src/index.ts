@@ -265,6 +265,8 @@ admin.post("/games", async (c) => {
     return c.json({ error: "questionSeconds must be 5-120.", code: "bad_settings" }, 400);
   }
   const count = body.questionCount === undefined ? undefined : Number(body.questionCount);
+  // The "how to play" slide and a practice question first (default on).
+  const tutorial = body.tutorial !== false;
 
   // quizId: play that quiz's questions (all of them when missing).
   const { results } = await (body.quizId === undefined || body.quizId === null
@@ -299,7 +301,7 @@ admin.post("/games", async (c) => {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
     const room = c.env.GAME_ROOMS.get(c.env.GAME_ROOMS.idFromName(code));
-    const result = await room.init({ code, hostKey, questions, settings: { questionSeconds } });
+    const result = await room.init({ code, hostKey, questions, settings: { questionSeconds, tutorial } });
     if (result.ok) return c.json({ code, hostKey, questionCount: questions.length }, 201);
   }
   return c.json({ error: "Could not pick a game code. Try again." }, 503);

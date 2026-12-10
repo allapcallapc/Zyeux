@@ -10,6 +10,8 @@ import {
   GameError,
   hostView,
   newGame,
+  PRACTICE_ANSWER,
+  PRACTICE_PHOTO_ID,
   playerView,
   scoreFor,
   submitAnswer,
@@ -46,7 +48,7 @@ function game(): GameState {
     code: "ABCD",
     hostKey: "host",
     questions: buildQuestions(DEFS, { count: 2 }, seeded()),
-    settings: { questionSeconds: 10 },
+    settings: { questionSeconds: 10, tutorial: false },
     now: 0,
   });
 }
@@ -171,7 +173,7 @@ describe("characters", () => {
 describe("views", () => {
   test("the full face is only sent at the reveal", () => {
     const withFace = buildQuestions([DEFS[0], DEFS[1]], {}, seeded()).filter((q) => q.facePhotoId);
-    const state = newGame({ code: "ABCD", hostKey: "host", questions: withFace, now: 0 });
+    const state = newGame({ code: "ABCD", hostKey: "host", questions: withFace, settings: { tutorial: false }, now: 0 });
     addPlayer(state, "A", { id: "a", token: "ta" });
     advance(state, 0);
     expect(JSON.stringify(playerView(state, "a", 0))).not.toContain("face-");
@@ -206,5 +208,73 @@ describe("views", () => {
     expect(JSON.stringify(view)).not.toContain("correctIndex");
     expect(JSON.stringify(hostView(state, 0, new Set()))).not.toContain("hostKey");
     expect(JSON.stringify(view)).not.toContain("secret-token");
+  });
+});
+
+describe("tutorial", () => {
+  function tutorialGame(): GameState {
+    const state = newGame({
+      code: "ABCD",
+      hostKey: "host",
+      questions: buildQuestions(DEFS, { count: 2 }, seeded()),
+      settings: { questionSeconds: 10 },
+      now: 0,
+      random: seeded(3),
+    });
+    addPlayer(state, "A", { id: "a", token: "ta" });
+    addPlayer(state, "B", { id: "b", token: "tb" });
+    return state;
+  }
+
+  test("is on by default: lobby, how to play, practice, then question 1", () => {
+    const state = tutorialGame();
+    advance(state, 0);
+    expect(state.phase).toBe("howto");
+    expect(hostView(state, 0, new Set()).question).toBeNull();
+    advance(state, 1_000);
+    expect(state.phase).toBe("question");
+    const practice = hostView(state, 1_000, new Set()).question!;
+    expect(practice).toMatchObject({ number: 0, practice: true, photoId: PRACTICE_PHOTO_ID, character: "penguin" });
+    expect(practice.choices).toContain(PRACTICE_ANSWER);
+    // A longer timer to discover the phone.
+    expect(practice.remainingMs).toBe(30_000);
+    advance(state, 2_000); // reveal
+    expect(state.phase).toBe("reveal");
+    advance(state, 3_000); // straight to question 1, no leaderboard
+    expect(state.phase).toBe("question");
+    expect(hostView(state, 3_000, new Set()).question).toMatchObject({ number: 1, practice: false, count: 2 });
+  });
+
+  test("the practice scores nothing, but players see how they did", () => {
+    const state = tutorialGame();
+    advance(state, 0);
+    advance(state, 0);
+    const right = state.practice!.correctIndex;
+    expect(playerView(state, "a", 0).reveal).toBeNull();
+    submitAnswer(state, "a", right, 1_000);
+    submitAnswer(state, "b", (right + 1) % 4, 1_000);
+    advance(state, 2_000);
+    expect(playerView(state, "a", 2_000).reveal).toMatchObject({ correct: true });
+    expect(playerView(state, "a", 2_000).reveal!.points).toBeGreaterThan(0);
+    expect(playerView(state, "b", 2_000).reveal).toMatchObject({ correct: false, points: 0 });
+    expect(state.players.a).toMatchObject({ score: 0, streak: 0, lastPoints: 0 });
+    expect(hostView(state, 2_000, new Set()).reveal!.counts.reduce((x, y) => x + y)).toBe(2);
+  });
+
+  test("can be turned off", () => {
+    const state = game();
+    advance(state, 0);
+    expect(state.phase).toBe("question");
+    expect(hostView(state, 0, new Set()).question).toMatchObject({ number: 1, practice: false });
+  });
+
+  test("the last question still ends on the podium", () => {
+    const state = tutorialGame();
+    for (let t = 0; t < 7; t++) advance(state, t * 1_000);
+    // howto, practice, practice reveal, q1, q1 reveal, leaderboard, q2
+    expect(hostView(state, 7_000, new Set()).question).toMatchObject({ number: 2 });
+    advance(state, 8_000);
+    advance(state, 9_000);
+    expect(state.phase).toBe("podium");
   });
 });

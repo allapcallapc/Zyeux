@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/backend_config.dart';
+import 'practice_eyes.dart';
 
 /// A photo (eyes or face) from GET /photos/:photoId (cached forever by the browser:
 /// a new upload gets a new id).
@@ -12,7 +13,9 @@ class EyePhoto extends StatelessWidget {
   final BoxFit fit;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
+  Widget build(BuildContext context) => photoId == kPracticePhotoId
+      ? ClipRRect(borderRadius: BorderRadius.circular(radius), child: const PracticeEyes())
+      : ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Image.network(
           BackendConfig.photoUrl(photoId),

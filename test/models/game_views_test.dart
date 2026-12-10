@@ -71,4 +71,31 @@ void main() {
     expect(view.faceBox!.aspect, 0.75);
     expect(view.players.single.lastPoints, 750);
   });
+
+  test('the tutorial: how-to slide, then the practice question', () {
+    final howto = PlayerView.fromJson({
+      'role': 'player',
+      'code': 'ABCD',
+      'phase': 'howto',
+      'me': {'name': 'Alex', 'score': 0, 'rank': 1, 'streak': 0},
+      'playerCount': 1,
+      'question': null,
+      'myChoice': null,
+      'reveal': null,
+    }, now);
+    expect(howto.phase, Phase.howto);
+    final practice = QuestionView.fromJson({
+      'number': 0,
+      'practice': true,
+      'count': 10,
+      'photoId': 'practice',
+      'character': 'penguin',
+      'eyeShape': 'circles',
+      'eyeSpacing': 0.5,
+      'choices': ['Le Père Noël', 'Un lutin'],
+      'remainingMs': 30000,
+    }, now);
+    expect(practice.practice, isTrue);
+    expect(practice.number, 0);
+  });
 }

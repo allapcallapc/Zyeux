@@ -108,6 +108,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     switch (view.phase) {
       case Phase.lobby:
         return _message('Tu es dans la partie!', 'Regarde la télé, ça va commencer.');
+      case Phase.howto:
+        return _message('Prépare-toi!', "Regarde la télé : on commence par une question d'essai.");
       case Phase.question when question != null:
         if (view.myChoice != null) {
           return _message('Réponse envoyée', 'On attend les autres...');
@@ -116,7 +118,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
-              Text('Question ${question.number}/${question.count}'),
+              Text(question.practice ? "Question d'essai" : 'Question ${question.number}/${question.count}'),
               const Spacer(),
               Countdown(endsAt: question.endsAt, size: 40),
             ]),
@@ -148,7 +150,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             Expanded(
               child: RevealingCharacter(
                 key: ValueKey('reveal-${question.number}'),
-                character: question.character,
+                character: question.practice ? ChristmasCharacter.santa : question.character,
                 shape: question.eyeShape,
                 spacing: question.eyeSpacing,
                 eyesPhotoId: question.photoId,
@@ -161,7 +163,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           const SizedBox(height: 16),
           Text(
-            view.wasCorrect ? 'Bravo! 🎉 +${view.pointsWon} points' : (view.myChoice == null ? 'Trop tard! ⏰' : 'Raté! 🙈'),
+            question?.practice ?? false
+                // The practice scores nothing: just say how it went.
+                ? (view.wasCorrect
+                    ? "Bravo! 🎉 Tu as compris. Ça compte pour vrai à partir de maintenant!"
+                    : "C'était un essai : ça compte pour vrai à partir de maintenant!")
+                : view.wasCorrect
+                    ? 'Bravo! 🎉 +${view.pointsWon} points'
+                    : (view.myChoice == null ? 'Trop tard! ⏰' : 'Raté! 🙈'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
           ),
