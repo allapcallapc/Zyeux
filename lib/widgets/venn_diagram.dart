@@ -63,10 +63,12 @@ class VennDiagram extends StatelessWidget {
           height: height,
           child: Stack(clipBehavior: Clip.none, children: [
             Positioned.fill(child: CustomPaint(painter: _CirclesPainter(geo.centers, geo.radius, sets))),
-            // Each group's name, just outside its circle, away from the others.
+            // Each group's name above its circle (below for the bottom one of
+            // three), clear of the zones' contents.
             for (var i = 0; i < n; i++)
               _label(
-                _outside(geo.centers[i], geo.radius, n == 1 ? geo.centers[i] - const Offset(0, 1) : groupCenter),
+                geo.centers[i] +
+                    Offset(0, (geo.centers[i].dy > groupCenter.dy + 1 ? 1 : -1) * (geo.radius + 14)),
                 Text(sets[i].name,
                     style: TextStyle(color: sets[i].color, fontWeight: FontWeight.bold, fontSize: 15)),
               ),
@@ -107,13 +109,6 @@ class VennDiagram extends StatelessWidget {
   /// At most 6 names, then "+N".
   static String _names(List<String> names) =>
       names.length <= 6 ? names.join('\n') : '${names.take(5).join('\n')}\n+${names.length - 5}';
-
-  /// A point just outside [center]'s circle, on the side away from [from].
-  static Offset _outside(Offset center, double r, Offset from) {
-    var d = center - from;
-    if (d.distance < 1e-6) d = const Offset(0, -1);
-    return center + d / d.distance * (r + 16);
-  }
 
   static Widget _label(Offset at, Widget child) => Positioned(
         left: at.dx,
