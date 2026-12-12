@@ -21,7 +21,11 @@ character's head, under its hat and accessories: the editor finds the face
 outline with MediaPipe's Face Landmarker in the browser (`web/face_cutout.js`,
 loaded from jsDelivr on first use; `lib/services/face_cutout.dart`), or
 falls back to an oval around the eyes (dogs...). A question with no other names gets
-random ones from the names used in the other questions. The person in a
+random ones: by default from the people sharing a **choice group** with
+that person (groups per quiz, overlapping like a Venn diagram: the kids,
+the dogs...; edited in `lib/screens/groups_screen.dart`, rule in
+`randomPool()` in game-logic.ts), or everyone when they're in none; a
+question can say "everyone" or "the people in no group" instead. The person in a
 photo doesn't have to be at the party, and can be in several questions.
 Players are separate: they just type a name when they join a game. Fast right answers score more; leaderboard between questions,
 podium at the end.

@@ -40,9 +40,12 @@ export interface QuestionDef {
    * faceAspect?}), for the reveal animation. */
   eyeBox?: object | null;
   answer: string;
-  /** Other names to offer. Empty: picked at random from the names used in
-   * the other questions. */
+  /** Other names to offer. Empty: picked at random (see randomFrom). */
   choices: string[];
+  /** Where the random other names come from: "auto" (default) = everyone
+   * sharing a group with this person, or everyone when they're in no
+   * group; "all" = everyone; "ungrouped" = the people in no group. */
+  randomFrom?: RandomFrom | null;
 }
 
 /** A question as played: the order of [choices] is the order of the
@@ -177,15 +180,54 @@ export function namePool(defs: readonly QuestionDef[]): string[] {
   return pool;
 }
 
+export type RandomFrom = "auto" | "all" | "ungrouped";
+export const RANDOM_FROM: readonly RandomFrom[] = ["auto", "all", "ungrouped"];
+
+/** People whose names can be offered as wrong choices for each other. */
+export interface ChoiceGroup {
+  name: string;
+  members: string[];
+}
+
+/**
+ * The names a question's random wrong choices are drawn from (never the
+ * answer itself): see QuestionDef.randomFrom. [everyone] is every name in
+ * the quiz.
+ */
+export function randomPool(
+  answer: string,
+  randomFrom: RandomFrom | null | undefined,
+  everyone: readonly string[],
+  groups: readonly ChoiceGroup[],
+): string[] {
+  const inGroup = (g: ChoiceGroup, name: string) => g.members.some((m) => sameName(m, name));
+  const mine = groups.filter((g) => inGroup(g, answer));
+  let names: string[];
+  switch (randomFrom ?? "auto") {
+    case "all":
+      names = [...everyone];
+      break;
+    case "ungrouped":
+      names = everyone.filter((n) => !groups.some((g) => inGroup(g, n)));
+      break;
+    default:
+      names = mine.length ? mine.flatMap((g) => g.members.map(normalizeName)) : [...everyone];
+  }
+  const out: string[] = [];
+  for (const n of names) if (n && !sameName(n, answer) && !out.some((o) => sameName(o, n))) out.push(n);
+  return out;
+}
+
 /** The game's questions, in random order (or [count] of them): each with
  * its right name plus the names the admin typed for it, or - when it has
- * none - random names from the other questions. Choices are shuffled. */
+ * none - random names (randomPool). Choices are shuffled. */
 export function buildQuestions(
   defs: readonly QuestionDef[],
-  options: { count?: number; choiceCount?: number } = {},
+  options: { count?: number; choiceCount?: number; groups?: readonly ChoiceGroup[] } = {},
   random: () => number = Math.random,
 ): Question[] {
   const pool = namePool(defs);
+  const groups = options.groups ?? [];
   const choiceCount = Math.min(options.choiceCount ?? DEFAULT_CHOICES, MAX_CHOICES);
   const questions = shuffle(defs, random)
     .map((def) => {
@@ -194,12 +236,16 @@ export function buildQuestions(
       for (const name of def.choices.map(normalizeName)) {
         if (name && !sameName(name, answer) && !typed.some((n) => sameName(n, name))) typed.push(name);
       }
+      // Random names from the question's pool; a too small pool (a group of
+      // 2 dogs) is topped up from everyone so there are still enough choices.
+      const preferred = shuffle(randomPool(answer, def.randomFrom, pool, groups), random);
+      const topUp = shuffle(
+        pool.filter((n) => !sameName(n, answer) && !preferred.some((p) => sameName(p, n))),
+        random,
+      );
       const others = typed.length
         ? typed.slice(0, MAX_CHOICES - 1)
-        : shuffle(
-            pool.filter((n) => !sameName(n, answer)),
-            random,
-          ).slice(0, choiceCount - 1);
+        : [...preferred, ...topUp].slice(0, choiceCount - 1);
       const choices = shuffle([answer, ...others], random);
       const character = (CHARACTERS as readonly string[]).includes(def.character ?? "")
         ? (def.character as Character)

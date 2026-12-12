@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:web/web.dart' as web;
 
+import '../models/choice_group.dart';
 import '../models/question.dart';
 import '../services/api.dart';
 import '../services/face_cutout.dart';
@@ -47,6 +48,8 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
   static const _otherCount = 3;
 
   late final _answer = TextEditingController(text: widget.question?.answer);
+  late RandomFrom _randomFrom = widget.question?.randomFrom ?? RandomFrom.auto;
+
   late final _others = List.generate(
     _otherCount,
     (i) => TextEditingController(
@@ -300,6 +303,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
       noseAt: cutout?.nose ?? widget.question?.noseAt,
       lipAt: cutout?.lip ?? widget.question?.lipAt,
       character: _character?.name,
+      randomFrom: _randomFrom,
     );
       final saved = _isNew
           ? await widget.api.addQuestion(input)
@@ -379,7 +383,7 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Autres choix (laisse vide pour que le jeu en choisisse au hasard parmi tes autres questions) :',
+                'Autres choix (laisse vide pour que le jeu en choisisse au hasard) :',
                 style: TextStyle(fontSize: 13, color: Colors.white70),
               ),
               for (var i = 0; i < _otherCount; i++) ...[
@@ -392,6 +396,17 @@ class _QuestionEditorScreenState extends State<QuestionEditorScreen> {
                   knownNames: widget.knownNames,
                 ),
               ],
+              const SizedBox(height: 16),
+              // Used when the names above are left empty.
+              DropdownButtonFormField<RandomFrom>(
+                initialValue: _randomFrom,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Choix au hasard parmi'),
+                items: [
+                  for (final r in RandomFrom.values) DropdownMenuItem(value: r, child: Text(r.label)),
+                ],
+                onChanged: (r) => setState(() => _randomFrom = r ?? RandomFrom.auto),
+              ),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: _busy || _loadingFace ? null : _save,

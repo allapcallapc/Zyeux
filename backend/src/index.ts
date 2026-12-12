@@ -4,6 +4,7 @@ import { requirePassphrase } from "./auth";
 import {
   buildQuestions,
   CHARACTERS,
+  type ChoiceGroup,
   GameError,
   MAX_CHOICES,
   normalizeName,
@@ -21,7 +22,7 @@ const MAX_QUESTION_SECONDS = 120;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
 const QUESTION_COLUMNS =
-  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type, quiz_id";
+  "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type, quiz_id, random_from";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -140,20 +141,44 @@ admin.post("/quizzes/:id/duplicate", async (c) => {
     .first<{ id: number; name: string }>();
   if (!source) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
   const name = cleanQuizName((await c.req.json().catch(() => null))?.name) || cleanQuizName(`${source.name} (copie)`);
-  const quiz = await c.env.DB.prepare("insert into quizzes (name) values (?) returning id, name")
-    .bind(name)
+  // The copy keeps the groups too.
+  const quiz = await c.env.DB.prepare(
+    "insert into quizzes (name, choice_groups) select ?, choice_groups from quizzes where id = ? returning id, name",
+  )
+    .bind(name, id)
     .first<{ id: number; name: string }>();
   const copied = await c.env.DB.prepare(
     `insert into questions
        (answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
-        cutout_key, cutout_content_type, quiz_id)
+        cutout_key, cutout_content_type, random_from, quiz_id)
      select answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
-        cutout_key, cutout_content_type, ?
+        cutout_key, cutout_content_type, random_from, ?
      from questions where quiz_id = ? order by id`,
   )
     .bind(quiz!.id, id)
     .run();
   return c.json({ ...quiz!, questionCount: copied.meta.changes ?? 0 }, 201);
+});
+
+// The quiz's choice groups: [{name, members: [names]}] (see
+// migrations/0007_choice_groups.sql).
+admin.get("/quizzes/:id/groups", async (c) => {
+  const row = await c.env.DB.prepare("select choice_groups from quizzes where id = ?")
+    .bind(Number(c.req.param("id")))
+    .first<{ choice_groups: string }>();
+  if (!row) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  return c.json(parseGroups(row.choice_groups));
+});
+
+// Body: [{name, members}] - replaces all the quiz's groups.
+admin.put("/quizzes/:id/groups", async (c) => {
+  const groups = cleanGroups(await c.req.json().catch(() => null));
+  if ("error" in groups) return c.json(groups, 400);
+  const row = await c.env.DB.prepare("update quizzes set choice_groups = ? where id = ? returning id")
+    .bind(JSON.stringify(groups.groups), Number(c.req.param("id")))
+    .first();
+  if (!row) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
+  return c.json(groups.groups);
 });
 
 // --- Questions ------------------------------------------------------------
@@ -181,9 +206,10 @@ admin.post("/questions", async (c) => {
   ).first<{ id: number }>();
   if (!quiz) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
   const row = await c.env.DB.prepare(
-    `insert into questions (answer, choices, eye_rect, character, quiz_id) values (?, ?, ?, ?, ?) returning ${QUESTION_COLUMNS}`,
+    `insert into questions (answer, choices, eye_rect, character, random_from, quiz_id)
+     values (?, ?, ?, ?, ?, ?) returning ${QUESTION_COLUMNS}`,
   )
-    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect, parsed.character, quiz.id)
+    .bind(parsed.answer, JSON.stringify(parsed.choices), parsed.eyeRect, parsed.character, parsed.randomFrom, quiz.id)
     .first<QuestionRow>();
   return c.json(toQuestion(row!), 201);
 });
@@ -192,13 +218,15 @@ admin.patch("/questions/:id", async (c) => {
   const parsed = parseQuestionBody(await c.req.json().catch(() => null));
   if ("error" in parsed) return c.json(parsed, 400);
   const row = await c.env.DB.prepare(
-    `update questions set answer = ?, choices = ?, eye_rect = ?, character = ? where id = ? returning ${QUESTION_COLUMNS}`,
+    `update questions set answer = ?, choices = ?, eye_rect = ?, character = ?, random_from = ?
+     where id = ? returning ${QUESTION_COLUMNS}`,
   )
     .bind(
       parsed.answer,
       JSON.stringify(parsed.choices),
       parsed.eyeRect,
       parsed.character,
+      parsed.randomFrom,
       Number(c.req.param("id")),
     )
     .first<QuestionRow>();
@@ -275,6 +303,16 @@ admin.post("/games", async (c) => {
         Number(body.quizId),
       )
   ).all<QuestionRow>();
+  const groups =
+    body.quizId === undefined || body.quizId === null
+      ? []
+      : parseGroups(
+          (
+            await c.env.DB.prepare("select choice_groups from quizzes where id = ?")
+              .bind(Number(body.quizId))
+              .first<{ choice_groups: string }>()
+          )?.choice_groups,
+        );
   let questions;
   try {
     questions = buildQuestions(
@@ -288,8 +326,9 @@ admin.post("/games", async (c) => {
         eyeShape: parseEyeRect(r.eye_rect)?.shape ?? "pill",
         eyeSpacing: parseEyeRect(r.eye_rect)?.spacing,
         eyeBox: parseEyeRect(r.eye_rect),
+        randomFrom: r.random_from === "all" || r.random_from === "ungrouped" ? r.random_from : "auto",
       })),
-      { count },
+      { count, groups },
     );
   } catch (e) {
     if (e instanceof GameError) return c.json({ error: e.message, code: e.code }, 400);
@@ -322,6 +361,7 @@ function toQuestion(row: QuestionRow): Question {
     eyeRect: parseEyeRect(row.eye_rect),
     character: row.character,
     quizId: row.quiz_id,
+    randomFrom: row.random_from === "all" || row.random_from === "ungrouped" ? row.random_from : null,
   };
 }
 
@@ -383,9 +423,15 @@ function parseChoices(raw: string): string[] {
 function parseQuestionBody(
   body: unknown,
 ):
-  | { answer: string; choices: string[]; eyeRect: string | null; character: string | null }
+  | { answer: string; choices: string[]; eyeRect: string | null; character: string | null; randomFrom: string | null }
   | { error: string; code: string } {
-  const b = (body ?? {}) as { answer?: unknown; choices?: unknown; eyeRect?: unknown; character?: unknown };
+  const b = (body ?? {}) as {
+    answer?: unknown;
+    choices?: unknown;
+    eyeRect?: unknown;
+    character?: unknown;
+    randomFrom?: unknown;
+  };
   const answer = cleanName(b.answer);
   if (!answer) return { error: "The right name must not be empty.", code: "answer_empty" };
   if (b.choices !== undefined && (!Array.isArray(b.choices) || !b.choices.every((v) => typeof v === "string"))) {
@@ -408,7 +454,52 @@ function parseQuestionBody(
   if (character !== null && !(CHARACTERS as readonly unknown[]).includes(character)) {
     return { error: `character must be one of ${CHARACTERS.join(", ")}.`, code: "bad_character" };
   }
-  return { answer, choices, eyeRect, character: character as string | null };
+  const randomFrom = b.randomFrom ?? null;
+  if (randomFrom !== null && randomFrom !== "auto" && randomFrom !== "all" && randomFrom !== "ungrouped") {
+    return { error: "randomFrom must be auto, all or ungrouped.", code: "bad_random_from" };
+  }
+  return {
+    answer,
+    choices,
+    eyeRect,
+    character: character as string | null,
+    randomFrom: randomFrom === "auto" ? null : (randomFrom as string | null),
+  };
+}
+
+const MAX_GROUPS = 20;
+const MAX_GROUP_MEMBERS = 100;
+
+/** Stored groups (JSON) -> groups; anything unreadable -> none. */
+function parseGroups(raw: unknown): ChoiceGroup[] {
+  try {
+    const value = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const cleaned = cleanGroups(value);
+    return "error" in cleaned ? [] : cleaned.groups;
+  } catch {
+    return [];
+  }
+}
+
+/** A request's groups -> trimmed names, no duplicates, or an error body. */
+function cleanGroups(value: unknown): { groups: ChoiceGroup[] } | { error: string; code: string } {
+  const bad = { error: "Groups must be [{name, members: [names]}].", code: "bad_groups" };
+  if (!Array.isArray(value) || value.length > MAX_GROUPS) return bad;
+  const groups: ChoiceGroup[] = [];
+  for (const g of value) {
+    if (typeof g !== "object" || g === null) return bad;
+    const { name, members } = g as { name?: unknown; members?: unknown };
+    const cleanedName = cleanQuizName(name);
+    if (!cleanedName) return { error: "A group needs a name.", code: "group_name_empty" };
+    if (!Array.isArray(members) || members.length > MAX_GROUP_MEMBERS) return bad;
+    const names: string[] = [];
+    for (const m of members) {
+      const n = cleanName(m);
+      if (n && !names.some((x) => sameName(x, n))) names.push(n);
+    }
+    groups.push({ name: cleanedName, members: names });
+  }
+  return { groups };
 }
 
 /** Deletes R2 objects no question points at any more. */

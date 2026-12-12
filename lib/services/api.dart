@@ -6,6 +6,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:http/http.dart' as http;
 
 import '../config/backend_config.dart';
+import '../models/choice_group.dart';
 import '../models/question.dart';
 import '../models/quiz.dart';
 
@@ -71,6 +72,19 @@ class Api {
   Future<bool> deleteQuiz(int id) async {
     _decode(await _client.delete(_uri('/quizzes/$id'), headers: _headers));
     return true;
+  }
+
+  /// The quiz's choice groups.
+  Future<List<ChoiceGroup>> groups(int quizId) async {
+    final body = _decode(await _client.get(_uri('/quizzes/$quizId/groups'), headers: _headers));
+    return (body as List).map((g) => ChoiceGroup.fromJson(g as Map<String, dynamic>)).toList();
+  }
+
+  /// Replaces all the quiz's choice groups.
+  Future<List<ChoiceGroup>> saveGroups(int quizId, List<ChoiceGroup> groups) async {
+    final body = _decode(await _client.put(_uri('/quizzes/$quizId/groups'),
+        headers: _headers, body: jsonEncode([for (final g in groups) g.toJson()])));
+    return (body as List).map((g) => ChoiceGroup.fromJson(g as Map<String, dynamic>)).toList();
   }
 
   /// One quiz's questions ([quizId]), or all of them.
@@ -173,7 +187,10 @@ class QuestionInput {
     this.lipAt,
     this.character,
     this.quizId,
+    this.randomFrom = RandomFrom.auto,
   });
+
+  final RandomFrom randomFrom;
 
   /// The quiz a new question goes into (ignored when updating).
   final int? quizId;
@@ -199,6 +216,7 @@ class QuestionInput {
       'quizId': ?quizId,
       'answer': answer,
       'choices': choices,
+      'randomFrom': randomFrom.name,
       'eyeRect': r == null
           ? null
           : {

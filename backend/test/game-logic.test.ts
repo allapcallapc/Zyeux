@@ -12,6 +12,7 @@ import {
   newGame,
   PRACTICE_ANSWER,
   PRACTICE_PHOTO_ID,
+  randomPool,
   playerView,
   scoreFor,
   submitAnswer,
@@ -276,5 +277,51 @@ describe("tutorial", () => {
     advance(state, 8_000);
     advance(state, 9_000);
     expect(state.phase).toBe("podium");
+  });
+});
+
+describe("choice groups", () => {
+  const everyone = ["Milan", "Éliott", "Henri", "Frimousse", "Lily", "Ald", "Môd", "Mamie"];
+  const groups = [
+    { name: "Enfants", members: ["Milan", "Éliott", "Henri"] },
+    { name: "Chiens", members: ["Frimousse", "Lily"] },
+    { name: "Famille Ald", members: ["Ald", "Môd", "milan", "Éliott", "Henri"] },
+  ];
+
+  test("auto: everyone sharing a group, across overlapping groups", () => {
+    expect(randomPool("Milan", "auto", everyone, groups).sort()).toEqual(["Ald", "Éliott", "Henri", "Môd"].sort());
+    expect(randomPool("Lily", null, everyone, groups)).toEqual(["Frimousse"]);
+  });
+
+  test("auto: someone in no group gets everyone", () => {
+    expect(randomPool("Mamie", "auto", everyone, groups)).toHaveLength(everyone.length - 1);
+  });
+
+  test("all and ungrouped", () => {
+    expect(randomPool("Milan", "all", everyone, groups)).toHaveLength(everyone.length - 1);
+    expect(randomPool("Lily", "ungrouped", everyone, groups)).toEqual(["Mamie"]);
+  });
+
+  test("a game picks wrong choices from the groups, topped up when too few", () => {
+    const defs: QuestionDef[] = everyone.map((answer, i) => ({ photoKey: `eyes/p${i}`, answer, choices: [] }));
+    for (let seed = 1; seed < 20; seed++) {
+      const questions = buildQuestions(defs, { groups }, seeded(seed));
+      const henri = questions.find((q) => q.choices[q.correctIndex] === "Henri")!;
+      expect(henri.choices).toHaveLength(4);
+      for (const c of henri.choices) expect(["Milan", "Éliott", "Henri", "Ald", "Môd"]).toContain(c);
+      // Lily's group has only Frimousse: 2 more from everyone.
+      const lily = questions.find((q) => q.choices[q.correctIndex] === "Lily")!;
+      expect(lily.choices).toHaveLength(4);
+      expect(lily.choices).toContain("Frimousse");
+    }
+  });
+
+  test("typed choices still win", () => {
+    const defs: QuestionDef[] = [
+      { photoKey: "eyes/a", answer: "Milan", choices: ["Mamie", "Lily", "Ald"] },
+      { photoKey: "eyes/b", answer: "Henri", choices: [] },
+    ];
+    const [q] = buildQuestions(defs, { groups, count: 2 }, seeded()).filter((q) => q.choices.includes("Mamie"));
+    expect(q.choices.sort()).toEqual(["Ald", "Lily", "Mamie", "Milan"]);
   });
 });

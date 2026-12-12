@@ -10,6 +10,7 @@ import '../services/face_cutout.dart';
 import '../services/photo_prep.dart';
 import '../widgets/characters.dart';
 import '../widgets/eye_photo.dart';
+import 'groups_screen.dart';
 import 'question_editor_screen.dart';
 
 /// The host's setup, before the party: the questions (an eye photo, the
@@ -267,6 +268,15 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     if (changed == true) _reload();
   }
 
+  Future<void> _editGroups() async {
+    final quizId = _quizId;
+    if (quizId == null) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => GroupsScreen(api: _api, quizId: quizId, people: _knownNames())),
+    );
+  }
+
   /// Every name used so far, for the editor's suggestions.
   List<String> _knownNames() {
     final names = <String>{};
@@ -417,6 +427,11 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
           value: _renameQuiz,
           child: const ListTile(
               contentPadding: EdgeInsets.zero, leading: Icon(Icons.edit_outlined), title: Text('Renommer ce quiz')),
+        ),
+        PopupMenuItem(
+          value: _editGroups,
+          child: const ListTile(
+              contentPadding: EdgeInsets.zero, leading: Icon(Icons.bubble_chart_outlined), title: Text('Groupes de choix')),
         ),
         PopupMenuItem(
           value: _duplicateQuiz,

@@ -17,6 +17,8 @@ export interface QuestionRow {
   cutout_content_type: string | null;
   /** The quiz it belongs to (see migrations/0006_quizzes.sql). */
   quiz_id: number | null;
+  /** null (auto), "all" or "ungrouped" (see migrations/0007_*.sql). */
+  random_from: string | null;
 }
 
 /** A set of questions played together (the party's, a test one...). */
@@ -70,6 +72,9 @@ export interface Question {
   /** The Christmas character; null = a random one each game. */
   character: string | null;
   quizId: number | null;
+  /** Where its random wrong choices come from: null = the person's groups
+   * (everyone when in none), "all", "ungrouped". */
+  randomFrom: "all" | "ungrouped" | null;
 }
 
 export interface Bindings {

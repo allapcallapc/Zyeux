@@ -1,5 +1,7 @@
 import 'dart:ui' show Offset, Rect;
 
+import 'choice_group.dart';
+
 /// A question as the admin defines it: a face photo, where the eyes are in
 /// it, the Christmas character they peek through, the right name and the
 /// other names offered as choices (see backend/migrations/0003_*.sql).
@@ -21,7 +23,11 @@ class Question {
     this.lipAt,
     this.character,
     this.quizId,
+    this.randomFrom = RandomFrom.auto,
   });
+
+  /// Where its random wrong choices come from (when [choices] is empty).
+  final RandomFrom randomFrom;
 
   final int id;
 
@@ -103,6 +109,7 @@ class Question {
       lipAt: pointFromJson(rect?['lip']),
       character: json['character'] as String?,
       quizId: json['quizId'] as int?,
+      randomFrom: RandomFrom.fromName(json['randomFrom'] as String?),
     );
   }
 }
