@@ -230,9 +230,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
   }
 
   Widget _card(int i, _EditableGroup group) {
-    // Wrong choices for this group's people: the group's other members
-    // (plus their other groups); fewer than 3 others gets topped up.
-    final small = group.members.length < 4;
+    // A person's wrong choices: everyone sharing any of their groups. Those
+    // with fewer than 3 get random names added by the game.
+    final short = [
+      for (final name in group.members)
+        if (_choicesFor(name) < 3) name,
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return Card(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -265,17 +268,24 @@ class _GroupsScreenState extends State<GroupsScreen> {
               onPressed: () => _pickMembers(group),
             ),
           ]),
-          if (group.members.isNotEmpty && small) ...[
+          if (short.isNotEmpty) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Moins de 4 personnes : le jeu complète avec des noms pris au hasard.',
-              style: TextStyle(fontSize: 12, color: Colors.white54),
+            Text(
+              'Moins de 3 autres noms pour ${short.join(', ')} (tous groupes confondus) : '
+              'le jeu complète avec des noms pris au hasard.',
+              style: const TextStyle(fontSize: 12, color: Colors.white54),
             ),
           ],
         ]),
       ),
     );
   }
+
+  /// How many other names [name] can get as wrong choices from its groups.
+  int _choicesFor(String name) => {
+        for (final g in _groups ?? const <_EditableGroup>[])
+          if (g.members.contains(name)) ...g.members,
+      }.where((n) => n != name).length;
 
   Widget _ungrouped(List<_EditableGroup> groups) {
     final alone = [
