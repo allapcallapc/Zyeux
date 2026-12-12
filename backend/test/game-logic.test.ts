@@ -13,6 +13,8 @@ import {
   PRACTICE_ANSWER,
   PRACTICE_PHOTO_ID,
   randomPool,
+  weightedPool,
+  weightedShuffle,
   playerView,
   scoreFor,
   submitAnswer,
@@ -323,5 +325,39 @@ describe("choice groups", () => {
     ];
     const [q] = buildQuestions(defs, { groups, count: 2 }, seeded()).filter((q) => q.choices.includes("Mamie"));
     expect(q.choices.sort()).toEqual(["Ald", "Lily", "Mamie", "Milan"]);
+  });
+});
+
+describe("weighted wrong choices", () => {
+  const groups = [
+    { name: "Bruns", members: ["Jean", "Alex", "Alexis", "Guillaume", "Lorianne"] },
+    { name: "Rides", members: ["Jean", "Alex", "Chantal", "Maude", "Mamie"] },
+  ];
+  const everyone = ["Jean", "Alex", "Alexis", "Guillaume", "Lorianne", "Chantal", "Maude", "Mamie", "Papi"];
+
+  test("weight = number of groups shared with the answer", () => {
+    const pool = weightedPool("Jean", "auto", everyone, groups);
+    expect(pool.find((p) => p.name === "Alex")!.weight).toBe(2);
+    expect(pool.find((p) => p.name === "Alexis")!.weight).toBe(1);
+    expect(pool.some((p) => p.name === "Papi")).toBe(false);
+    // Outside groups, everyone weighs 1.
+    expect(weightedPool("Papi", "auto", everyone, groups).every((p) => p.weight === 1)).toBe(true);
+  });
+
+  test("people sharing more groups are offered more often", () => {
+    const pool = weightedPool("Jean", "auto", everyone, groups);
+    let alex = 0;
+    let alexis = 0;
+    const random = seeded(7);
+    for (let i = 0; i < 4000; i++) {
+      const picked = weightedShuffle(pool, random).slice(0, 3);
+      if (picked.includes("Alex")) alex++;
+      if (picked.includes("Alexis")) alexis++;
+    }
+    // Alex (weight 2) among 7 names, 3 picked: ~ 65%, each single ~ 39%.
+    expect(alex / 4000).toBeGreaterThan(0.5);
+    expect(alex).toBeGreaterThan(alexis * 1.4);
+    // ...but never certain: still random.
+    expect(alex).toBeLessThan(4000);
   });
 });

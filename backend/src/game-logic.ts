@@ -191,31 +191,67 @@ export interface ChoiceGroup {
 
 /**
  * The names a question's random wrong choices are drawn from (never the
- * answer itself): see QuestionDef.randomFrom. [everyone] is every name in
- * the quiz.
+ * answer itself), each weighted by how many groups it shares with the
+ * answer: someone sharing 2 groups is twice as likely to be offered as
+ * someone sharing 1. See QuestionDef.randomFrom. [everyone] is every name
+ * in the quiz; outside groups, every name weighs 1.
  */
+export function weightedPool(
+  answer: string,
+  randomFrom: RandomFrom | null | undefined,
+  everyone: readonly string[],
+  groups: readonly ChoiceGroup[],
+): { name: string; weight: number }[] {
+  const inGroup = (g: ChoiceGroup, name: string) => g.members.some((m) => sameName(m, name));
+  const mine = groups.filter((g) => inGroup(g, answer));
+  const out: { name: string; weight: number }[] = [];
+  const add = (raw: string) => {
+    const n = normalizeName(raw);
+    if (!n || sameName(n, answer)) return;
+    const seen = out.find((o) => sameName(o.name, n));
+    if (seen) seen.weight += 1;
+    else out.push({ name: n, weight: 1 });
+  };
+  switch (randomFrom ?? "auto") {
+    case "all":
+      everyone.forEach(add);
+      break;
+    case "ungrouped":
+      everyone.filter((n) => !groups.some((g) => inGroup(g, n))).forEach(add);
+      break;
+    default:
+      if (mine.length) {
+        // A group lists each person once: counting them per group gives the
+        // number of groups they share with the answer.
+        for (const g of mine) {
+          const once: string[] = [];
+          for (const m of g.members) if (!once.some((o) => sameName(o, m))) once.push(m);
+          once.forEach(add);
+        }
+      } else {
+        everyone.forEach(add);
+      }
+  }
+  return out;
+}
+
+/** The names of weightedPool, without the weights. */
 export function randomPool(
   answer: string,
   randomFrom: RandomFrom | null | undefined,
   everyone: readonly string[],
   groups: readonly ChoiceGroup[],
 ): string[] {
-  const inGroup = (g: ChoiceGroup, name: string) => g.members.some((m) => sameName(m, name));
-  const mine = groups.filter((g) => inGroup(g, answer));
-  let names: string[];
-  switch (randomFrom ?? "auto") {
-    case "all":
-      names = [...everyone];
-      break;
-    case "ungrouped":
-      names = everyone.filter((n) => !groups.some((g) => inGroup(g, n)));
-      break;
-    default:
-      names = mine.length ? mine.flatMap((g) => g.members.map(normalizeName)) : [...everyone];
-  }
-  const out: string[] = [];
-  for (const n of names) if (n && !sameName(n, answer) && !out.some((o) => sameName(o, n))) out.push(n);
-  return out;
+  return weightedPool(answer, randomFrom, everyone, groups).map((p) => p.name);
+}
+
+/** A random order where heavier items tend to come first (weighted
+ * sampling without replacement, Efraimidis-Spirakis). */
+export function weightedShuffle(items: readonly { name: string; weight: number }[], random: () => number): string[] {
+  return items
+    .map((it) => ({ name: it.name, key: Math.pow(Math.max(random(), 1e-12), 1 / Math.max(it.weight, 1e-6)) }))
+    .sort((a, b) => b.key - a.key)
+    .map((it) => it.name);
 }
 
 /** The game's questions, in random order (or [count] of them): each with
@@ -238,7 +274,7 @@ export function buildQuestions(
       }
       // Random names from the question's pool; a too small pool (a group of
       // 2 dogs) is topped up from everyone so there are still enough choices.
-      const preferred = shuffle(randomPool(answer, def.randomFrom, pool, groups), random);
+      const preferred = weightedShuffle(weightedPool(answer, def.randomFrom, pool, groups), random);
       const topUp = shuffle(
         pool.filter((n) => !sameName(n, answer) && !preferred.some((p) => sameName(p, n))),
         random,
