@@ -64,6 +64,10 @@ class Api {
   Future<Quiz> renameQuiz(int id, String name) async => Quiz.fromJson(
       _decode(await _client.patch(_uri('/quizzes/$id'), headers: _headers, body: jsonEncode({'name': name}))));
 
+  /// How long players have to answer, in this quiz's games.
+  Future<Quiz> setQuizSeconds(int id, int seconds) async => Quiz.fromJson(_decode(await _client
+      .patch(_uri('/quizzes/$id'), headers: _headers, body: jsonEncode({'questionSeconds': seconds}))));
+
   /// A copy of the quiz with all its questions (sharing their photos).
   Future<Quiz> duplicateQuiz(int id, String name) async => Quiz.fromJson(_decode(await _client
       .post(_uri('/quizzes/$id/duplicate'), headers: _headers, body: jsonEncode({'name': name}))));
@@ -140,7 +144,7 @@ class Api {
   }
 
   Future<({String code, String hostKey, int questionCount})> createGame({
-    int questionSeconds = 20,
+    int? questionSeconds,
     int? questionCount,
     int? quizId,
   }) async {
@@ -148,7 +152,8 @@ class Api {
       _uri('/games'),
       headers: _headers,
       body: jsonEncode({
-        'questionSeconds': questionSeconds,
+        // Missing: the quiz's own answer time.
+        'questionSeconds': ?questionSeconds,
         'questionCount': ?questionCount,
         'quizId': ?quizId,
       }),

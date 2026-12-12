@@ -150,7 +150,6 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
   int? _quizId = int.tryParse(web.window.localStorage.getItem(_quizKey) ?? '');
 
   List<Question>? _questions;
-  int _questionSeconds = 20;
 
   Quiz? get _quiz => _quizzes?.where((q) => q.id == _quizId).firstOrNull;
 
@@ -297,9 +296,20 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     return names.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
+  Future<void> _setSeconds(int seconds) async {
+    final quiz = _quiz;
+    if (quiz == null || seconds == quiz.questionSeconds) return;
+    try {
+      final saved = await _api.setQuizSeconds(quiz.id, seconds);
+      if (mounted) setState(() => _quizzes = [for (final q in _quizzes!) q.id == saved.id ? saved : q]);
+    } catch (e) {
+      _showError(e);
+    }
+  }
+
   Future<void> _startGame() async {
     try {
-      final game = await _api.createGame(questionSeconds: _questionSeconds, quizId: _quizId);
+      final game = await _api.createGame(quizId: _quizId);
       if (!mounted) return;
       await context.read<AdminAuth>().saveHostKey(game.code, game.hostKey);
       if (mounted) Navigator.pushNamed(context, '/host/${game.code}');
@@ -542,10 +552,21 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(children: [
-            DropdownButton<int>(
-              value: _questionSeconds,
-              items: [for (final s in [10, 15, 20, 30]) DropdownMenuItem(value: s, child: Text('$s s'))],
-              onChanged: (s) => setState(() => _questionSeconds = s!),
+            // The quiz's answer time, saved with the quiz.
+            Tooltip(
+              message: 'Temps pour répondre (enregistré avec le quiz)',
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.timer_outlined, size: 20),
+                const SizedBox(width: 6),
+                DropdownButton<int>(
+                  value: _quiz?.questionSeconds ?? 20,
+                  items: [
+                    for (final s in {10, 15, 20, 30, 45, 60, _quiz?.questionSeconds ?? 20}.toList()..sort())
+                      DropdownMenuItem(value: s, child: Text('$s s')),
+                  ],
+                  onChanged: _quiz == null ? null : (s) => _setSeconds(s!),
+                ),
+              ]),
             ),
             const SizedBox(width: 16),
             Expanded(

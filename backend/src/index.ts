@@ -21,6 +21,13 @@ const MAX_QUESTION_SECONDS = 120;
 // No I or O: they read like 1 and 0 on a TV across the room.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH = 4;
+const QUIZ_COLUMNS =
+  "id, name, question_seconds as questionSeconds, (select count(*) from questions where quiz_id = quizzes.id) as questionCount";
+
+function validSeconds(n: number): boolean {
+  return Number.isInteger(n) && n >= 5 && n <= MAX_QUESTION_SECONDS;
+}
+
 const QUESTION_COLUMNS =
   "id, answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character, cutout_key, cutout_content_type, quiz_id, random_from";
 
@@ -82,8 +89,7 @@ admin.get("/health", (c) => c.json({ ok: true, app: "zyeux" }));
 
 admin.get("/quizzes", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `select id, name, (select count(*) from questions where quiz_id = quizzes.id) as questionCount
-     from quizzes order by id`,
+    `select ${QUIZ_COLUMNS} from quizzes order by id`,
   ).all<Quiz>();
   return c.json(results);
 });
@@ -92,20 +98,34 @@ admin.get("/quizzes", async (c) => {
 admin.post("/quizzes", async (c) => {
   const name = cleanQuizName((await c.req.json().catch(() => null))?.name);
   if (!name) return c.json({ error: "The quiz needs a name.", code: "quiz_name_empty" }, 400);
-  const quiz = await c.env.DB.prepare("insert into quizzes (name) values (?) returning id, name")
+  const quiz = await c.env.DB.prepare(`insert into quizzes (name) values (?) returning ${QUIZ_COLUMNS}`)
     .bind(name)
-    .first<{ id: number; name: string }>();
-  return c.json({ ...quiz!, questionCount: 0 }, 201);
+    .first<Quiz>();
+  return c.json(quiz, 201);
 });
 
+// Body: {name?, questionSeconds?} - what's given changes.
 admin.patch("/quizzes/:id", async (c) => {
-  const name = cleanQuizName((await c.req.json().catch(() => null))?.name);
-  if (!name) return c.json({ error: "The quiz needs a name.", code: "quiz_name_empty" }, 400);
-  const quiz = await c.env.DB.prepare(
-    `update quizzes set name = ? where id = ?
-     returning id, name, (select count(*) from questions where quiz_id = quizzes.id) as questionCount`,
-  )
-    .bind(name, Number(c.req.param("id")))
+  const body = (await c.req.json().catch(() => null)) ?? {};
+  const sets: string[] = [];
+  const values: (string | number)[] = [];
+  if (body.name !== undefined) {
+    const name = cleanQuizName(body.name);
+    if (!name) return c.json({ error: "The quiz needs a name.", code: "quiz_name_empty" }, 400);
+    sets.push("name = ?");
+    values.push(name);
+  }
+  if (body.questionSeconds !== undefined) {
+    const seconds = Number(body.questionSeconds);
+    if (!validSeconds(seconds)) {
+      return c.json({ error: `questionSeconds must be 5-${MAX_QUESTION_SECONDS}.`, code: "bad_settings" }, 400);
+    }
+    sets.push("question_seconds = ?");
+    values.push(seconds);
+  }
+  if (!sets.length) return c.json({ error: "Nothing to change.", code: "nothing_to_change" }, 400);
+  const quiz = await c.env.DB.prepare(`update quizzes set ${sets.join(", ")} where id = ? returning ${QUIZ_COLUMNS}`)
+    .bind(...values, Number(c.req.param("id")))
     .first<Quiz>();
   if (!quiz) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
   return c.json(quiz);
@@ -141,12 +161,13 @@ admin.post("/quizzes/:id/duplicate", async (c) => {
     .first<{ id: number; name: string }>();
   if (!source) return c.json({ error: "Quiz not found.", code: "quiz_not_found" }, 404);
   const name = cleanQuizName((await c.req.json().catch(() => null))?.name) || cleanQuizName(`${source.name} (copie)`);
-  // The copy keeps the groups too.
+  // The copy keeps the groups and the answer time too.
   const quiz = await c.env.DB.prepare(
-    "insert into quizzes (name, choice_groups) select ?, choice_groups from quizzes where id = ? returning id, name",
+    `insert into quizzes (name, choice_groups, question_seconds)
+     select ?, choice_groups, question_seconds from quizzes where id = ? returning id, name, question_seconds`,
   )
     .bind(name, id)
-    .first<{ id: number; name: string }>();
+    .first<{ id: number; name: string; question_seconds: number }>();
   const copied = await c.env.DB.prepare(
     `insert into questions
        (answer, choices, photo_key, photo_content_type, face_key, face_content_type, eye_rect, character,
@@ -157,7 +178,10 @@ admin.post("/quizzes/:id/duplicate", async (c) => {
   )
     .bind(quiz!.id, id)
     .run();
-  return c.json({ ...quiz!, questionCount: copied.meta.changes ?? 0 }, 201);
+  return c.json(
+    { id: quiz!.id, name: quiz!.name, questionSeconds: quiz!.question_seconds, questionCount: copied.meta.changes ?? 0 },
+    201,
+  );
 });
 
 // The quiz's choice groups: [{name, members: [names]}] (see
@@ -288,9 +312,18 @@ admin.put("/questions/:id/:which{face|eyes|cutout}", async (c) => {
 // (shown on the TV) and the hostKey the host screen connects with.
 admin.post("/games", async (c) => {
   const body = (await c.req.json().catch(() => null)) ?? {};
-  const questionSeconds = Number(body.questionSeconds ?? 20);
-  if (!Number.isInteger(questionSeconds) || questionSeconds < 5 || questionSeconds > MAX_QUESTION_SECONDS) {
-    return c.json({ error: "questionSeconds must be 5-120.", code: "bad_settings" }, 400);
+  // The quiz's own answer time, unless the request says otherwise.
+  const quizSeconds =
+    body.quizId === undefined || body.quizId === null
+      ? undefined
+      : (
+          await c.env.DB.prepare("select question_seconds from quizzes where id = ?")
+            .bind(Number(body.quizId))
+            .first<{ question_seconds: number }>()
+        )?.question_seconds;
+  const questionSeconds = Number(body.questionSeconds ?? quizSeconds ?? 20);
+  if (!validSeconds(questionSeconds)) {
+    return c.json({ error: `questionSeconds must be 5-${MAX_QUESTION_SECONDS}.`, code: "bad_settings" }, 400);
   }
   const count = body.questionCount === undefined ? undefined : Number(body.questionCount);
   // The "how to play" slide and a practice question first (default on).

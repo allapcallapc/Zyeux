@@ -25,6 +25,8 @@ export interface QuestionRow {
 export interface Quiz {
   id: number;
   name: string;
+  /** How long players have to answer (see migrations/0008_*.sql). */
+  questionSeconds: number;
   questionCount: number;
 }
 
