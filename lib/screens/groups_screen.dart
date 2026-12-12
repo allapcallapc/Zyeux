@@ -2,19 +2,29 @@ import 'package:flutter/material.dart';
 
 import '../models/choice_group.dart';
 import '../services/api.dart';
+import '../widgets/eye_photo.dart';
 import '../widgets/venn_diagram.dart';
 
 /// The quiz's choice groups: who can be offered as a wrong choice for whom.
 /// Edited as cards (a person can be in several), shown as a Venn diagram
 /// when there are 3 groups or fewer.
 class GroupsScreen extends StatefulWidget {
-  const GroupsScreen({super.key, required this.api, required this.quizId, required this.people});
+  const GroupsScreen({
+    super.key,
+    required this.api,
+    required this.quizId,
+    required this.people,
+    this.eyes = const {},
+  });
 
   final Api api;
   final int quizId;
 
   /// Everyone in the quiz (the right names, and the names typed as choices).
   final List<String> people;
+
+  /// Each right name's cropped eyes (photo id), to show people by their eyes.
+  final Map<String, String> eyes;
 
   @override
   State<GroupsScreen> createState() => _GroupsScreenState();
@@ -45,6 +55,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
   bool _dirty = false;
   bool _saving = false;
 
+  /// The groups drawn in the diagram (at most 3), in the order picked.
+  final List<_EditableGroup> _shown = [];
+
+  /// People in the diagram as their eyes instead of their names.
+  bool _showEyes = false;
+
   @override
   void initState() {
     super.initState();
@@ -54,7 +70,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Future<void> _load() async {
     try {
       final groups = await widget.api.groups(widget.quizId);
-      if (mounted) setState(() => _groups = [for (final g in groups) _EditableGroup(g.name, g.members)]);
+      if (mounted) {
+        setState(() {
+          _groups = [for (final g in groups) _EditableGroup(g.name, g.members)];
+          _shown.addAll(_groups!.take(VennDiagram.maxSets));
+        });
+      }
     } catch (e) {
       _showError(e);
     }
@@ -212,21 +233,68 @@ class _GroupsScreenState extends State<GroupsScreen> {
 
   Widget _venn(List<_EditableGroup> groups) {
     if (groups.isEmpty) return const SizedBox.shrink();
-    if (groups.length > VennDiagram.maxSets) {
-      return const Text(
-        'Le diagramme s\'affiche avec 3 groupes ou moins.',
-        style: TextStyle(color: Colors.white54, fontStyle: FontStyle.italic),
-      );
-    }
+    _shown.removeWhere((g) => !groups.contains(g));
+    String nameOf(int i) => groups[i].name.text.trim().isEmpty ? 'Groupe ${i + 1}' : groups[i].name.text.trim();
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 28, 12, 12),
-        child: VennDiagram(sets: [
-          for (final (i, g) in groups.indexed)
-            VennSet(name: g.name.text.trim().isEmpty ? 'Groupe ${i + 1}' : g.name.text.trim(), members: g.members, color: _color(i)),
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // Which groups to draw: picking a 4th drops the oldest pick.
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (i, g) in groups.indexed)
+              FilterChip(
+                label: Text(nameOf(i)),
+                selected: _shown.contains(g),
+                selectedColor: _color(i).withValues(alpha: 0.35),
+                side: BorderSide(color: _color(i)),
+                onSelected: (on) => setState(() {
+                  if (!on) {
+                    _shown.remove(g);
+                  } else {
+                    _shown.add(g);
+                    if (_shown.length > VennDiagram.maxSets) _shown.removeAt(0);
+                  }
+                }),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.text_fields), label: Text('Noms')),
+                ButtonSegment(value: true, icon: Icon(Icons.visibility_outlined), label: Text('Yeux')),
+              ],
+              selected: {_showEyes},
+              onSelectionChanged: (v) => setState(() => _showEyes = v.first),
+            ),
+          ),
+          const SizedBox(height: 28),
+          if (_shown.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 16),
+              child: Text('Choisis jusqu\'à 3 groupes à afficher.',
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white54)),
+            )
+          else
+            VennDiagram(
+              sets: [
+                for (final g in groups)
+                  if (_shown.contains(g))
+                    VennSet(name: nameOf(groups.indexOf(g)), members: g.members, color: _color(groups.indexOf(g))),
+              ],
+              person: _showEyes ? _eyes : null,
+            ),
         ]),
       ),
     );
+  }
+
+  /// A person's cropped eyes, small (their name when they have no photo).
+  Widget _eyes(String name) {
+    final id = widget.eyes[name];
+    if (id == null) return Text(name, style: const TextStyle(fontSize: 12));
+    return SizedBox(width: 64, height: 27, child: EyePhoto(photoId: id, radius: 4));
   }
 
   Widget _card(int i, _EditableGroup group) {

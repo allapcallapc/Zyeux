@@ -28,4 +28,21 @@ void main() {
       });
     }
   }
+
+  testWidgets('people can be shown as something else (their eyes)', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 600,
+          child: VennDiagram(
+            sets: const [kids, family],
+            person: (name) => SizedBox(width: 64, height: 27, child: Text('eyes:$name')),
+          ),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+    expect(find.text('eyes:Milan'), findsOneWidget);
+    expect(find.text('eyes:Ald'), findsOneWidget);
+  });
 }

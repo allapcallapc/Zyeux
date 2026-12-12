@@ -15,11 +15,14 @@ class VennSet {
 /// the groups they're in. More than 3 groups can't be drawn readably: the
 /// caller shows something else.
 class VennDiagram extends StatelessWidget {
-  const VennDiagram({super.key, required this.sets});
+  const VennDiagram({super.key, required this.sets, this.person});
 
   static const maxSets = 3;
 
   final List<VennSet> sets;
+
+  /// How to show a person in their zone (their eyes...); null: their name.
+  final Widget Function(String name)? person;
 
   /// Circle centers and radius in a box of [side] x [side * heightRatio].
   static ({List<Offset> centers, double radius}) layout(int n, double side) {
@@ -73,17 +76,32 @@ class VennDiagram extends StatelessWidget {
                   at,
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: geo.radius * (entry.key.bitCount() > 1 ? 0.8 : 1.1)),
-                    child: Text(
-                      _names(entry.value..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()))),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 12, height: 1.25),
-                    ),
+                    child: _zone(entry.value..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()))),
                   ),
                 ),
           ]),
         ),
       );
     });
+  }
+
+  Widget _zone(List<String> names) {
+    final show = person;
+    if (show == null) {
+      return Text(_names(names), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, height: 1.25));
+    }
+    const max = 6;
+    final shown = names.length <= max ? names : names.take(max - 1).toList();
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final n in shown) Tooltip(message: n, child: show(n)),
+        if (shown.length < names.length)
+          Text('+${names.length - shown.length}', style: const TextStyle(fontSize: 12)),
+      ],
+    );
   }
 
   /// At most 6 names, then "+N".

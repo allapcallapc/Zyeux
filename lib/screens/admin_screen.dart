@@ -273,7 +273,17 @@ class _QuestionsScreenState extends State<_QuestionsScreen> {
     if (quizId == null) return;
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => GroupsScreen(api: _api, quizId: quizId, people: _knownNames())),
+      MaterialPageRoute(
+        builder: (_) => GroupsScreen(
+          api: _api,
+          quizId: quizId,
+          people: _knownNames(),
+          eyes: {
+            for (final q in _questions ?? const <Question>[])
+              if (q.photoId != null) q.answer: q.photoId!,
+          },
+        ),
+      ),
     );
   }
 
